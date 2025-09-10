@@ -1,0 +1,34 @@
+import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { UsersService } from '../users/users.service';
+import { JwtService } from '@nestjs/jwt';
+
+// AuthService handles login and JWT creation.
+@Injectable()
+export class AuthService {
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly jwtService: JwtService,
+  ) {}
+
+  // Very simple credential check against in-memory users.
+  // Returns a signed JWT as { access_token } when valid.
+  async signIn(
+    email: string,
+    password: string,
+  ): Promise<{ access_token: string }> {
+    const user = await this.usersService.findByEmail(email);
+    if (!user || user.password !== password) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    // Minimal payload with the fields we care about.
+    const payload = {
+      sub: user.userId,
+      username: user.username,
+      email: user.email,
+    };
+
+    const access_token = await this.jwtService.signAsync(payload);
+    return { access_token };
+  }
+}
