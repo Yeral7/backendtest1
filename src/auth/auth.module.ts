@@ -1,25 +1,21 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
-import { UsersModule } from '../users/users.module';
+import { AuthGuard } from './auth.guard';
 import { jwtConstants } from './constants';
+import { UsersModule } from '../users/users.module';
 
-// AuthModule wires up JWT and the AuthController/AuthService.
-// It imports UsersModule so AuthService can validate credentials
-// against our simple in-memory UsersService.
 @Module({
   imports: [
-    UsersModule,
+    forwardRef(() => UsersModule),
     JwtModule.register({
-      // Make JwtService available anywhere without re-importing the module
-      global: true,
       secret: jwtConstants.secret,
       signOptions: { expiresIn: jwtConstants.expiresIn },
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService],
-  exports: [AuthService],
+  providers: [AuthService, AuthGuard],
+  exports: [AuthGuard, JwtModule],
 })
 export class AuthModule {}
