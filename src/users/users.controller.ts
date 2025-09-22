@@ -21,6 +21,26 @@ import { Role } from '../auth/role.enum';
 // Exposes user-related endpoints.
 @Controller('users')
 export class UsersController {
+  constructor(private readonly usersService: UsersService) {}
+
+  // Registration endpoint (requires authentication)
+  @UseGuards(AuthGuard)
+  @Post()
+  async create(@Body() dto: CreateUserDto) {
+    return this.usersService.create({
+      email: dto.email,
+      username: dto.username,
+      password: dto.password,
+    });
+  }
+
+  // List users (requires authentication)
+  @UseGuards(AuthGuard)
+  @Get()
+  async findAll() {
+    return this.usersService.findAll();
+  }
+
   // GET /api/v1/users/profile
   // Requires a valid Bearer token; returns username and email from the token payload.
   @UseGuards(AuthGuard)
