@@ -1,4 +1,4 @@
-import { IsEmail, IsString } from 'class-validator';
+import { IsEmail, IsEnum, IsString } from 'class-validator';
 
 export class UpdateUserDto {
   @IsEmail()
@@ -10,6 +10,6 @@ export class UpdateUserDto {
   @IsString()
   password?: string;
 
-  @IsString()
+  @IsEnum(['user', 'admin'])
   role?: 'user' | 'admin';
 }
