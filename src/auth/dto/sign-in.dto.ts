@@ -1,5 +1,11 @@
-// Simple DTO for login; keeping it minimal (no validators) to avoid extra deps.
+import { IsEmail, IsNotEmpty, IsString } from 'class-validator';
+
 export class SignInDto {
+  @IsEmail()
+  @IsNotEmpty()
   email: string;
+
+  @IsString()
+  @IsNotEmpty()
   password: string;
 }

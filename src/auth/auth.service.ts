@@ -1,6 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { UsersService } from '../users/users.service';
 import { JwtService } from '@nestjs/jwt';
+import * as bcrypt from 'bcrypt';
 
 // AuthService handles login and JWT creation.
 @Injectable()
@@ -16,16 +17,21 @@ export class AuthService {
     email: string,
     password: string,
   ): Promise<{ access_token: string }> {
-    const user = await this.usersService.findByEmail(email);
-    if (!user || user.password !== password) {
+    const user = await this.usersService.findByEmailWithPassword(email);
+    if (!user) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
+    const ok = await bcrypt.compare(password, user.passwordHash);
+    if (!ok) {
       throw new UnauthorizedException('Invalid email or password');
     }
 
     // Minimal payload with the fields we care about.
     const payload = {
-      sub: user.userId,
+      sub: user.id,
       username: user.username,
       email: user.email,
+      role: user.role,
     };
 
     const access_token = await this.jwtService.signAsync(payload);
