@@ -1,8 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { Express } from 'express';
-import * as path from 'path';
-import { promises as fs } from 'fs';
 
 type CreateParams = {
   ownerId: number;
@@ -26,7 +24,24 @@ type RemoveParams = {
 
 @Injectable()
 export class FilesService {
-  constructor(private readonly prisma: PrismaService) {}
+  private supabasePromise?: Promise<any>;
+  private readonly bucketName: string;
+
+  constructor(private readonly prisma: PrismaService) {
+    this.bucketName = process.env.SUPABASE_BUCKET || 'files';
+  }
+
+  private async getSupabase(): Promise<any> {
+    if (!this.supabasePromise) {
+      const url = process.env.SUPABASE_URL as string;
+      const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY) as string;
+      if (!url || !key) {
+        throw new Error('Supabase credentials are not set. Please define SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_ANON_KEY).');
+      }
+      this.supabasePromise = import('@supabase/supabase-js').then(({ createClient }) => createClient(url, key));
+    }
+    return this.supabasePromise;
+  }
 
   private getExtension(filename: string): string {
     const idx = filename.lastIndexOf('.');
@@ -39,20 +54,41 @@ export class FilesService {
     return Number(user.sub) === Number(ownerId);
   }
 
+  private makeObjectKey(ownerId: number, originalname: string): string {
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const safeName = (originalname || 'file')
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]/gi, '_');
+    return `users/${ownerId}/${timestamp}-${safeName}`;
+  }
+
   async create(params: CreateParams) {
     const { ownerId, file, type } = params;
     if (!file) throw new NotFoundException('File not provided');
 
-    const relPath = file.path; // e.g., 'upload/xyz' as set by Multer dest
     const name = file.originalname;
     const mime = file.mimetype;
     const size = file.size;
     const extension = this.getExtension(name);
 
+    // Upload to Supabase Storage (memory buffer)
+    const objectKey = this.makeObjectKey(ownerId, name);
+    const supabase = await this.getSupabase();
+    const { error: upErr } = await supabase.storage
+      .from(this.bucketName)
+      .upload(objectKey, file.buffer, {
+        cacheControl: '3600',
+        contentType: mime,
+        upsert: false,
+      });
+    if (upErr) {
+      throw new ForbiddenException(`Upload failed: ${upErr.message}`);
+    }
+
     const created = await this.prisma.file.create({
       data: {
         ownerId,
-        path: relPath,
+        path: objectKey,
         name,
         size,
         extension,
@@ -83,18 +119,17 @@ export class FilesService {
     }
 
     if (replace && file) {
-      const targetAbs = path.resolve(current.path);
-      const newAbs = path.resolve(file.path);
-
-      // Overwrite existing file with the new upload
-      try {
-        await fs.unlink(targetAbs).catch(() => {});
-        await fs.rename(newAbs, targetAbs);
-      } catch {
-        // Fallback: copy then remove tmp
-        const buf = await fs.readFile(newAbs);
-        await fs.writeFile(targetAbs, buf);
-        await fs.unlink(newAbs).catch(() => {});
+      // Overwrite existing object with the new upload
+      const supabase = await this.getSupabase();
+      const { error: upErr } = await supabase.storage
+        .from(this.bucketName)
+        .upload(current.path, file.buffer, {
+          cacheControl: '3600',
+          contentType: file.mimetype,
+          upsert: true,
+        });
+      if (upErr) {
+        throw new ForbiddenException(`Replace upload failed: ${upErr.message}`);
       }
 
       dataToUpdate.size = file.size;
@@ -123,8 +158,14 @@ export class FilesService {
       throw new ForbiddenException('Forbidden');
     }
 
-    const fileAbs = path.resolve(current.path);
-    await fs.unlink(fileAbs).catch(() => {});
+    // Remove from Supabase Storage
+    const supabase = await this.getSupabase();
+    const { error: delErr } = await supabase.storage
+      .from(this.bucketName)
+      .remove([current.path]);
+    if (delErr) {
+      // Non-fatal: mark as deleted even if the object wasn't found in storage
+    }
 
     await this.prisma.file.update({ where: { id }, data: { deletedAt: new Date() } });
     return { ok: true };

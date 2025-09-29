@@ -18,7 +18,7 @@ import { FilesService } from './files.service';
 import { AuthGuard } from '../../auth/auth.guard';
 import { Express } from 'express';
 
-// Custom validator that supports disk storage by checking MIME and file extension
+// Custom validator that works with memory or disk storage by checking MIME and file extension
 class AllowFileTypesValidator extends FileValidator<{ mimes?: string[]; exts?: string[] }> {
   isValid(file?: Express.Multer.File): boolean | Promise<boolean> {
     if (!file) return false;
@@ -31,7 +31,7 @@ class AllowFileTypesValidator extends FileValidator<{ mimes?: string[]; exts?: s
     const mimeOk = mimes.length === 0 || mimes.includes(mime);
     const extOk = exts.length === 0 || exts.includes(ext);
 
-    // Accept if either MIME or extension matches the allow-list
+    // Accept if either MIME or extensions for an allow list 
     return mimeOk || extOk;
   }
 
@@ -99,7 +99,7 @@ export class FilesController {
     )
     file: Express.Multer.File | undefined,
     @Body() body: any,
-  ): Promise<{ name: string; type: string | null; id: number; ownerId: number; path: string; size: number; extension: string; mime: string; createdAt: Date; updatedAt: Date; deletedAt: Date | null; }> {
+  ) {
     const user = req.user;
     const replace = body?.replace === true || body?.replace === 'true';
     const name = body?.name as string | undefined;

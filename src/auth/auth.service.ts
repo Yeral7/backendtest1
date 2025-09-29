@@ -25,13 +25,14 @@ export class AuthService {
     if (!ok) {
       throw new UnauthorizedException('Invalid email or password');
     }
-
     // Minimal payload with the fields we care about.
+    // Include role names from join table
+    const roles = await this.usersService.getRolesForUser(user.id);
     const payload = {
       sub: user.id,
       username: user.username,
       email: user.email,
-      role: user.role,
+      roles,
     };
 
     const access_token = await this.jwtService.signAsync(payload);

@@ -11,27 +11,46 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_DATABASE_URL")
 }
-// Basic RBAC via a single role per user
-enum Role {
-  user
-  admin
-}
+// RBAC via join tables (Role, RoleUser)
 
 model User {
   id           Int      @id @default(autoincrement())
   email        String   @unique
   username     String
-  passwordHash String
-  role         Role     @default(user)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
   files        File[]
+  roles        RoleUser[]
+
+  @@map("users")
+}
+
+model Role {
+  id          Int        @id @default(autoincrement())
+  name        String     @unique
+  description String?
+  users       RoleUser[]
+
+  @@map("roles")
+}
+
+model RoleUser {
+  roleId     Int      @map("role_id")
+  userId     Int      @map("user_id")
+  assignedAt DateTime @default(now()) @map("assigned_at")
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, userId])
+  @@map("role_user")
 }
 
 model File {
   id         Int      @id @default(autoincrement())
-  ownerId    Int
+  ownerId    Int      @map("owner_id")
   owner      User     @relation(fields: [ownerId], references: [id])
   path       String
   name       String
@@ -39,10 +58,11 @@ model File {
   extension  String
   mime       String
   type       String?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-  deletedAt  DateTime?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
 
   @@index([ownerId])
   @@index([deletedAt])
+  @@map("files")
 }

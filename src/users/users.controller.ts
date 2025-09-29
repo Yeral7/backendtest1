@@ -16,7 +16,7 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
-import { Role } from '../auth/role.enum';
+import { AssignRoleDto } from './dto/assign-role.dto';
 
 // Exposes user-related endpoints.
 @Controller('users')
@@ -46,8 +46,10 @@ export class UsersController {
   @UseGuards(AuthGuard)
   @Get('profile')
   getProfile(@Req() req: any) {
-    const { username, email, role } = req.user || {};
-    return { username, email, role };
+    const { username, email, roles } = req.user || {};
+    // Keep backward-compatible single role for older clients
+    const role = Array.isArray(roles) && roles.length > 0 ? roles[0] : undefined;
+    return { username, email, role, roles };
   }
 
   // Get by id
@@ -60,18 +62,27 @@ export class UsersController {
   // Update user; non-admins cannot change roles
   @UseGuards(AuthGuard)
   @Put(':id')
-  async update(@Param('id') id: string, @Body() dto: UpdateUserDto, @Req() req: any) {
-    if (dto.role && req.user?.role !== Role.admin) {
-      throw new ForbiddenException('Only admins can change roles');
-    }
+  async update(@Param('id') id: string, @Body() dto: UpdateUserDto) {
     return this.usersService.update(Number(id), dto as any);
   }
 
   // Delete user (admin only)
   @UseGuards(AuthGuard, RolesGuard)
-  @Roles(Role.admin)
+  @Roles('admin')
   @Delete(':id')
   async remove(@Param('id') id: string) {
     return this.usersService.remove(Number(id));
+  }
+
+  // Assign a role to a user (admin only)
+  @UseGuards(AuthGuard, RolesGuard)
+  @Roles('admin')
+  @Post(':id/assign-role')
+  async assignRole(@Param('id') id: string, @Body() dto: AssignRoleDto) {
+    return this.usersService.assignRole({
+      userId: Number(id),
+      roleId: dto.roleId,
+      roleName: dto.roleName,
+    });
   }
 }

@@ -6,9 +6,11 @@ import { AuthGuard } from './auth.guard';
 import { RolesGuard } from './roles.guard';
 import { jwtConstants } from './constants';
 import { UsersModule } from '../users/users.module';
+import { PrismaModule } from '../prisma/prisma.module';
 
 @Module({
   imports: [
+    PrismaModule,
     forwardRef(() => UsersModule),
     JwtModule.register({
       secret: jwtConstants.secret,
