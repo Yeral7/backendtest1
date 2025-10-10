@@ -18,4 +18,17 @@ export class AuthController {
     }
     return this.authService.signIn(dto.email, dto.password);
   }
+
+  // POST /api/v1/auth/refresh
+  // Accepts a refresh_token in the JSON body and returns a new short-lived access_token.
+  // This is designed to be called by the Next.js API route, which reads the HttpOnly cookie
+  // from the browser and forwards it here in the request body.
+  @HttpCode(HttpStatus.OK)
+  @Post('refresh')
+  refresh(@Body('refresh_token') refreshToken?: string) {
+    if (!refreshToken) {
+      throw new BadRequestException('refresh_token is required');
+    }
+    return this.authService.refresh(refreshToken);
+  }
 }
