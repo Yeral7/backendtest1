@@ -1,9 +1,4 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
+// ================== Prisma Client & DB ==================
 generator client {
   provider = "prisma-client-js"
 }
@@ -14,8 +9,7 @@ datasource db {
   directUrl = env("DIRECT_DATABASE_URL")
 }
 
-// RBAC via join tables (Role, RoleUser)
-
+// ================== Users / RBAC ==================
 model User {
   id                  Int                       @id @default(autoincrement())
   email               String                    @unique
@@ -23,11 +17,15 @@ model User {
   passwordHash        String                    @map("password_hash")
   createdAt           DateTime                  @default(now()) @map("created_at")
   updatedAt           DateTime                  @updatedAt @map("updated_at")
+
   files               File[]
   roles               RoleUser[]
+
   projectsCreated     Project[]                 @relation("ProjectCreatedBy")
+  projectsOwned       Project[]                 @relation("ProjectOwner")
   projectMemberships  ProjectUser[]
   buildingAssignments BuildingAssignment[]      @relation("BuildingAssignmentSubcontractor")
+
   submittedProgress   ElevationProgress[]       @relation("ElevationProgressSubmittedBy")
   progressReviews     ElevationProgressReview[] @relation("ElevationProgressReviewDecidedBy")
 
@@ -47,6 +45,7 @@ model RoleUser {
   roleId     Int      @map("role_id")
   userId     Int      @map("user_id")
   assignedAt DateTime @default(now()) @map("assigned_at")
+
   role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -54,6 +53,7 @@ model RoleUser {
   @@map("role_user")
 }
 
+// ================== Files (generic attachments) ==================
 model File {
   id           Int       @id @default(autoincrement())
   ownerId      Int       @map("owner_id")
@@ -70,23 +70,114 @@ model File {
   updatedAt    DateTime  @updatedAt @map("updated_at")
   deletedAt    DateTime? @map("deleted_at")
 
-  @@index([ownerId])
-  @@index([deletedAt])
+  @@index([ownerId], map: "idx_files_owner_id")
+  @@index([deletedAt], map: "idx_files_deleted_at")
   @@map("files")
 }
 
+// ================================================================
+// =============== MATERIALS CATALOG & APPLICATIONS ===============
+// ================================================================
+model ProductType {
+  id   Int    @id @default(autoincrement())
+  name String @unique
+
+  specs ProductSpec[]
+  products Product[]
+
+  @@map("product_types")
+}
+
+model ProductSpec {
+  id                Int      @id @default(autoincrement())
+  typeId            Int      @map("type_id")
+  type              ProductType @relation(fields: [typeId], references: [id], onDelete: Cascade)
+
+  /// Human label like '5/4x6x12', '4x10', '16x12'
+  label             String
+
+  /// Base UOM for this spec: 'pieces' | 'lf' | 'sf' | 'each'
+  uom               String
+
+  // Linear coverage options
+  pieceLengthIn     Int?     @map("piece_length_in")     // inches (e.g., 144 for 12')
+  piecesPerLf       Decimal? @map("pieces_per_lf") @db.Decimal(12, 3)
+
+  // Area coverage options
+  areaPerPieceSf    Decimal? @map("area_per_piece_sf") @db.Decimal(12, 3)
+  piecesPerSq       Decimal? @map("pieces_per_sq")     @db.Decimal(12, 3) // per 100 sf
+
+  // Each coverage
+  piecesPerEach     Decimal? @map("pieces_per_each")   @db.Decimal(12, 3) // usually 1.000
+
+  // Policy / packing
+  wastePctDefault   Decimal? @map("waste_pct_default") @db.Decimal(5, 2)
+  packSize          Int?     @map("pack_size")
+  allowCutting      Boolean  @default(true) @map("allow_cutting")
+  minOffcutIn       Int?     @map("min_offcut_in")
+
+  attrs             Json?
+
+  variants          ProductVariant[]
+  products          Product[]
+
+  @@unique([typeId, label], map: "product_specs_type_id_label_unique")
+  @@index([typeId])
+  @@map("product_specs")
+}
+
+model ProductVariant {
+  id      Int         @id @default(autoincrement())
+  specId  Int         @map("spec_id")
+  spec    ProductSpec @relation(fields: [specId], references: [id], onDelete: Cascade)
+
+  /// e.g. Smooth, Vented, Staggered
+  finish  String?
+  /// e.g. Arctic White
+  color   String?
+  label   String?
+
+  products Product[]
+
+  @@unique([specId, finish, color], map: "product_variants_spec_finish_color_unique")
+  @@index([specId])
+  @@map("product_variants")
+}
+
+model ProductUse {
+  id   Int    @id @default(autoincrement())
+  /// Role in the recipe: Frieze Board, Fascia, Batten Strip, Soffit, etc.
+  name String @unique
+
+  appLines ApplicationProduct[]
+
+  @@map("product_uses")
+}
+
 model Product {
-  id                     Int                     @id @default(autoincrement())
-  uom                    String?
-  name                   String
-  notes                  String?
-  createdAt              DateTime                @default(now()) @map("created_at")
-  updatedAt              DateTime                @updatedAt @map("updated_at")
-  deletedAt              DateTime?               @map("deleted_at")
+  id         Int       @id @default(autoincrement())
+  uom        String?
+  name       String
+  notes      String?
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
+
+  // Catalog bindings (nullable to keep compatibility; prefer setting them)
+  typeId    Int?         @map("type_id")
+  specId    Int?         @map("spec_id")
+  variantId Int?         @map("variant_id")
+  type      ProductType? @relation(fields: [typeId], references: [id])
+  spec      ProductSpec? @relation(fields: [specId], references: [id])
+  variant   ProductVariant? @relation(fields: [variantId], references: [id])
+
   applicationProducts    ApplicationProduct[]
   projectLinks           ProjectProduct[]
   elevationProgressItems ElevationProgressItem[]
 
+  @@unique([typeId, specId, variantId], map: "products_type_spec_variant_unique")
+  @@index([specId])
+  @@index([variantId])
   @@map("products")
 }
 
@@ -94,7 +185,9 @@ model Application {
   id              Int                     @id @default(autoincrement())
   name            String                  @unique
   description     String?
+  /// System: 1=Area, 2=Linear, 3=Each (keep BigInt to match your earlier style)
   applicationType BigInt                  @map("application_type")
+
   products        ApplicationProduct[]
   projectLinks    ProjectApplication[]
   progressItems   ElevationProgressItem[]
@@ -103,27 +196,39 @@ model Application {
 }
 
 model ApplicationProduct {
-  id            Int         @id @default(autoincrement())
-  applicationId Int         @map("application_id")
-  productId     Int         @map("product_id")
-  qtyPerUnit    Decimal     @default(1) @map("qty_per_unit") @db.Decimal(12, 3)
-  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  product       Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  id             Int        @id @default(autoincrement())
+  applicationId  Int        @map("application_id")
+  productId      Int        @map("product_id")
+  productUseId   Int?       @map("product_use_id")
+  qtyPerUnit     Decimal    @default(1) @map("qty_per_unit") @db.Decimal(12, 3)
+  displayOrder   Int        @default(0) @map("display_order")
 
-  @@unique([applicationId, productId], map: "application_product_application_id_product_id_unique")
+  application    Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  product        Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productUse     ProductUse? @relation(fields: [productUseId], references: [id])
+
+  @@unique([applicationId, productUseId], map: "application_product_app_use_unique")
+  @@index([productId])
   @@map("application_product")
 }
 
+// ================== Projects & Membership ==================
 model Project {
   id                Int                  @id @default(autoincrement())
   name              String
   description       String?
   percentComplete   Decimal              @default("0") @map("percent_complete") @db.Decimal(5, 2)
+
+  // Admin creates projects; keep audit owner & creator
   createdBy         Int?                 @map("created_by")
   createdByUser     User?                @relation("ProjectCreatedBy", fields: [createdBy], references: [id])
+  userId            Int?                 @map("user_id")
+  ownerUser         User?                @relation("ProjectOwner", fields: [userId], references: [id])
+
   createdAt         DateTime             @default(now()) @map("created_at")
   updatedAt         DateTime             @updatedAt @map("updated_at")
   deletedAt         DateTime?            @map("deleted_at")
+
   products          ProjectProduct[]
   applications      ProjectApplication[]
   buildings         Building[]
@@ -133,12 +238,25 @@ model Project {
   @@map("projects")
 }
 
+model ProjectUser {
+  id        Int     @id @default(autoincrement())
+  projectId Int     @map("project_id")
+  userId    Int     @map("user_id")
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId], map: "project_users_project_id_user_id_unique")
+  @@map("project_users")
+}
+
 model ProjectProduct {
   projectId Int     @map("project_id")
   productId Int     @map("product_id")
   qty       Decimal @db.Decimal(12, 3)
   unit      String?
   notes     String?
+
   project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
 
@@ -153,6 +271,7 @@ model ProjectApplication {
   qty           Decimal     @db.Decimal(12, 3)
   unit          String?
   notes         String?
+
   project       Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
   application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 
@@ -161,23 +280,14 @@ model ProjectApplication {
   @@map("project_applications")
 }
 
-model ProjectUser {
-  id        Int     @id @default(autoincrement())
-  projectId Int     @map("project_id")
-  userId    Int     @map("user_id")
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([projectId, userId], map: "project_users_project_id_user_id_unique")
-  @@map("project_users")
-}
-
+// ================== Site Structure ==================
 model Building {
   id                Int                  @id @default(autoincrement())
   projectId         Int                  @map("project_id")
   name              String
   createdAt         DateTime             @default(now()) @map("created_at")
   deletedAt         DateTime?            @map("deleted_at")
+
   project           Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
   elevations        Elevation[]
   assignments       BuildingAssignment[]
@@ -193,6 +303,7 @@ model Elevation {
   name       String
   code       String?
   createdAt  DateTime                  @default(now()) @map("created_at")
+
   building   Building                  @relation(fields: [buildingId], references: [id], onDelete: Cascade)
   progress   ElevationProgress[]
   reviews    ElevationProgressReview[]
@@ -205,8 +316,7 @@ model BuildingAssignment {
   id              Int       @id @default(autoincrement())
   buildingId      Int       @map("building_id")
   subcontractorId Int       @map("subcontractor_id")
-  startDate       DateTime  @default(dbgenerated("CURRENT_DATE")) @map("start_date") @db.Date
-  endDate         DateTime? @map("end_date") @db.Date
+
   building        Building  @relation(fields: [buildingId], references: [id], onDelete: Cascade)
   subcontractor   User      @relation("BuildingAssignmentSubcontractor", fields: [subcontractorId], references: [id], onDelete: Cascade)
 
@@ -215,21 +325,25 @@ model BuildingAssignment {
   @@map("building_assignments")
 }
 
+// ================== Progress & Reviews ==================
 model ElevationProgress {
   id              Int                     @id @default(autoincrement())
   projectId       Int                     @map("project_id")
   buildingId      Int                     @map("building_id")
   elevationId     Int?                    @map("elevation_id")
   submittedBy     Int?                    @map("submitted_by")
+
   date            DateTime                @default(dbgenerated("CURRENT_DATE")) @db.Date
   notes           String?
   createdAt       DateTime                @default(now()) @map("created_at")
   updatedAt       DateTime                @updatedAt @map("updated_at")
   deletedAt       DateTime?               @map("deleted_at")
+
   project         Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
   building        Building                @relation(fields: [buildingId], references: [id], onDelete: Cascade)
   elevation       Elevation?              @relation(fields: [elevationId], references: [id])
   submittedByUser User?                   @relation("ElevationProgressSubmittedBy", fields: [submittedBy], references: [id])
+
   items           ElevationProgressItem[]
 
   @@index([projectId])
@@ -246,6 +360,7 @@ model ElevationProgressItem {
   productId     Int?              @map("product_id")
   quantity      Decimal           @db.Decimal(12, 3)
   unit          String?
+
   progress      ElevationProgress @relation(fields: [progressId], references: [id], onDelete: Cascade)
   application   Application?      @relation(fields: [applicationId], references: [id])
   product       Product?          @relation(fields: [productId], references: [id])
@@ -264,6 +379,7 @@ model ElevationProgressReview {
   decidedBy       Int       @map("decided_by")
   decidedAt       DateTime  @default(now()) @map("decided_at")
   notes           String?
+
   elevation       Elevation @relation(fields: [elevationId], references: [id], onDelete: Cascade)
   decidedByUser   User      @relation("ElevationProgressReviewDecidedBy", fields: [decidedBy], references: [id])
 
