@@ -5,7 +5,7 @@ import type { PrismaClient } from '@prisma/client'
 // - weekStart is a fixed date so upsert stays idempotent
 export const seedElevationProgressReviews = async (prisma: PrismaClient) => {
   const project = await prisma.project.findFirst({ where: { name: 'Novel River District' } })
-  const cecilia = await prisma.user.findUnique({ where: { email: 'cecilia@novel.local' } })
+  const cecilia = await prisma.user.findUnique({ where: { email: 'cecilia@example.com' } })
   if (!project || !cecilia) return
 
   const weekStart = new Date('2025-10-20')

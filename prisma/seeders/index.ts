@@ -12,21 +12,31 @@ import { seedBuildingAssignments } from './buildingAssignments.seeder'
 import { seedElevationProgressReviews } from './elevationProgressReviews.seeder'
 import { seedProjectProducts } from './projectProducts.seeder'
 import { seedProjectApplications } from './projectApplications.seeder'
+import { seedMaterialsSpecsVariants } from './materials_specs_variants.seeder'
+import { seedProductUses } from './productUses.seeder'
+import { seedApplicationTemplates } from './applications_templates.seeder'
+import { seedProjectScopeLinking } from './projectScopeLinking.seeder'
 
 export type Seeder = (prisma: PrismaClient) => Promise<void>
 
 export const seeders: Seeder[] = [
   seedRoles,
   seedUsers,
-  seedApplications,
+  // Catalog: types/specs/variants, then SKUs, then uses, then templates
+  seedMaterialsSpecsVariants,
   seedProducts,
+  seedProductUses,
+  seedApplications,
   seedApplicationProducts,
   seedProjects,
   seedProjectUsers,
   seedBuildings,
   seedElevations,
+  // Project scope linking: based on codes/names
   seedProjectApplications,
   seedProjectProducts,
+  seedApplicationTemplates,
+  seedProjectScopeLinking,
   seedBuildingAssignments,
   seedElevationProgressReviews,
 ]

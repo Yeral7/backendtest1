@@ -14,10 +14,24 @@ export const seedApplicationProducts = async (prisma: PrismaClient) => {
     const app = await prisma.application.findFirst({ where: { name: p.appName } })
     const prod = await prisma.product.findFirst({ where: { name: p.prodName } })
     if (!app || !prod) continue
-    await prisma.applicationProduct.upsert({
-      where: { applicationId_productId: { applicationId: app.id, productId: prod.id } },
-      update: { qtyPerUnit: '1.000' },
-      create: { applicationId: app.id, productId: prod.id, qtyPerUnit: '1.000' },
+    // Schema unique is (applicationId, productUseId), not (applicationId, productId).
+    // To keep idempotency without changing schema, find by fields and update or create.
+    const existing = await prisma.applicationProduct.findFirst({
+      where: {
+        applicationId: app.id,
+        productId: prod.id,
+        productUseId: null,
+      },
     })
+    if (existing) {
+      await prisma.applicationProduct.update({
+        where: { id: existing.id },
+        data: { qtyPerUnit: '1.000' },
+      })
+    } else {
+      await prisma.applicationProduct.create({
+        data: { applicationId: app.id, productId: prod.id, productUseId: null, qtyPerUnit: '1.000' },
+      })
+    }
   }
 }

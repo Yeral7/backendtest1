@@ -13,33 +13,33 @@ export const seedUsers = async (prisma: PrismaClient) => {
 
   // Upsert users
   const cecilia = await prisma.user.upsert({
-    where: { email: 'cecilia@novel.local' },
+    where: { email: 'cecilia@example.com' },
     update: {},
-    create: { email: 'cecilia@novel.local', username: 'cecilia', passwordHash },
+    create: { email: 'cecilia@example.com', username: 'cecilia', passwordHash },
   })
 
   const hector = await prisma.user.upsert({
-    where: { email: 'hector@crew.local' },
+    where: { email: 'hector@example.com' },
     update: {},
-    create: { email: 'hector@crew.local', username: 'hector', passwordHash },
+    create: { email: 'hector@example.com', username: 'hector', passwordHash },
   })
 
   const marisol = await prisma.user.upsert({
-    where: { email: 'marisol.sarmiento@crew.local' },
+    where: { email: 'marisol.sarmiento@example.com' },
     update: {},
-    create: { email: 'marisol.sarmiento@crew.local', username: 'marisol', passwordHash },
+    create: { email: 'marisol.sarmiento@example.com', username: 'marisol', passwordHash },
   })
 
   const cuevas = await prisma.user.upsert({
-    where: { email: 'cuevas@crew.local' },
+    where: { email: 'cuevas@example.com' },
     update: {},
-    create: { email: 'cuevas@crew.local', username: 'cuevas', passwordHash },
+    create: { email: 'cuevas@example.com', username: 'cuevas', passwordHash },
   })
 
   const viewer = await prisma.user.upsert({
-    where: { email: 'viewer@novel.local' },
+    where: { email: 'viewer@example.com' },
     update: {},
-    create: { email: 'viewer@novel.local', username: 'viewer', passwordHash },
+    create: { email: 'viewer@example.com', username: 'viewer', passwordHash },
   })
 
   // Link roles
