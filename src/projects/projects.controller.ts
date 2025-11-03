@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req, UseGuards } from '@nestjs/common'
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, Req, UseGuards, UseInterceptors, UploadedFile } from '@nestjs/common'
 import { AuthGuard } from '../auth/auth.guard'
 import { Roles } from '../auth/roles.decorator'
 import { RolesGuard } from '../auth/roles.guard'
@@ -12,6 +12,8 @@ import { CreateElevationDto } from './dto/create-elevation.dto'
 import { UpdateElevationDto } from './dto/update-elevation.dto'
 import { AssignmentDto } from './dto/assignment.dto'
 import { CreateProgressDto } from './dto/create-progress.dto'
+import { FileInterceptor } from '@nestjs/platform-express'
+import { Express } from 'express'
 
 @Controller('projects')
 @UseGuards(AuthGuard, RolesGuard)
@@ -365,6 +367,61 @@ export class ProjectsController {
       { id: Number(req.user.sub), roles: req.user.roles ?? [] },
       Number(reportId),
       dto.reviewNotes,
+    )
+  }
+
+  // Thumbnails
+
+  /** Set project thumbnail. */
+  @Roles('admin', 'field manager')
+  @Post(':id/thumbnail')
+  @UseInterceptors(FileInterceptor('file'))
+  async setProjectThumbnail(
+    @Req() req: any,
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.svc.setProjectThumbnail(
+      { id: Number(req.user.sub), roles: req.user.roles ?? [] },
+      Number(id),
+      file,
+    )
+  }
+
+  /** Remove project thumbnail. */
+  @Roles('admin', 'field manager')
+  @Delete(':id/thumbnail')
+  async removeProjectThumbnail(@Req() req: any, @Param('id') id: string) {
+    return this.svc.removeProjectThumbnail(
+      { id: Number(req.user.sub), roles: req.user.roles ?? [] },
+      Number(id),
+    )
+  }
+
+  /** Set elevation thumbnail. */
+  @Roles('admin', 'field manager')
+  @Post(':id/elevations/:elevationId/thumbnail')
+  @UseInterceptors(FileInterceptor('file'))
+  async setElevationThumbnail(
+    @Req() req: any,
+    @Param('id') _id: string,
+    @Param('elevationId') elevationId: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.svc.setElevationThumbnail(
+      { id: Number(req.user.sub), roles: req.user.roles ?? [] },
+      Number(elevationId),
+      file,
+    )
+  }
+
+  /** Remove elevation thumbnail. */
+  @Roles('admin', 'field manager')
+  @Delete(':id/elevations/:elevationId/thumbnail')
+  async removeElevationThumbnail(@Req() req: any, @Param('elevationId') elevationId: string) {
+    return this.svc.removeElevationThumbnail(
+      { id: Number(req.user.sub), roles: req.user.roles ?? [] },
+      Number(elevationId),
     )
   }
 }

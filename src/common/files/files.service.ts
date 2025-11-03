@@ -1,6 +1,8 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { Express } from 'express';
+import sharp from 'sharp';
+import { v4 as uuid } from 'uuid';
 
 type CreateParams = {
   ownerId: number;
@@ -20,6 +22,12 @@ type UpdateParams = {
 type RemoveParams = {
   id: number;
   user: { sub: number; role?: string };
+};
+
+type CreateWithThumbnailParams = {
+  ownerId: number;
+  file: Express.Multer.File;
+  type?: string;
 };
 
 @Injectable()
@@ -166,6 +174,67 @@ export class FilesService {
     if (delErr) {
       // Non-fatal: mark as deleted even if the object wasn't found in storage
     }
+
+    await this.prisma.file.update({ where: { id }, data: { deletedAt: new Date() } });
+    return { ok: true };
+  }
+
+  async getPublicUrl(path: string) {
+    const supabase = await this.getSupabase();
+    const { data } = supabase.storage.from(this.bucketName).getPublicUrl(path);
+    return data?.publicUrl ?? null;
+  }
+
+  async createWithThumbnail(params: CreateWithThumbnailParams) {
+    const { ownerId, file, type } = params;
+    if (!file) throw new NotFoundException('File not provided');
+
+    const id = uuid();
+    const originalKey = `images/original/${id}.jpg`;
+    const thumbnailKey = `images/thumbnails/${id}.jpg`;
+
+    const supabase = await this.getSupabase();
+
+    const originalBuffer = await sharp(file.buffer).jpeg({ quality: 90 }).toBuffer();
+    const thumbnailBuffer = await sharp(file.buffer).resize(300, 300, { fit: 'cover' }).jpeg({ quality: 85 }).toBuffer();
+
+    const { error: originalErr } = await supabase.storage
+      .from(this.bucketName)
+      .upload(originalKey, originalBuffer, { cacheControl: '3600', contentType: 'image/jpeg', upsert: false });
+    if (originalErr) throw new ForbiddenException(`Upload failed: ${originalErr.message}`);
+
+    const { error: thumbErr } = await supabase.storage
+      .from(this.bucketName)
+      .upload(thumbnailKey, thumbnailBuffer, { cacheControl: '3600', contentType: 'image/jpeg', upsert: false });
+    if (thumbErr) throw new ForbiddenException(`Upload failed: ${thumbErr.message}`);
+
+    const thumbnail = await this.prisma.file.create({
+      data: {
+        ownerId,
+        path: thumbnailKey,
+        name: file.originalname,
+        size: thumbnailBuffer.length,
+        extension: 'jpg',
+        mime: 'image/jpeg',
+        type: type ?? undefined,
+      },
+    });
+
+    const originalUrl = await this.getPublicUrl(originalKey);
+    const thumbnailUrl = await this.getPublicUrl(thumbnailKey);
+
+    return { thumbnail, originalUrl, thumbnailUrl };
+  }
+
+  async removeThumbnailPairById(id: number, user: { sub: number; role?: string }) {
+    const current = await this.prisma.file.findFirst({ where: { id, deletedAt: null } });
+    if (!current) throw new NotFoundException('File not found');
+    if (!this.isOwnerOrAdmin(user, current.ownerId)) throw new ForbiddenException('Forbidden');
+
+    const supabase = await this.getSupabase();
+    const thumbKey = current.path;
+    const originalKey = thumbKey.replace('/thumbnails/', '/original/');
+    await supabase.storage.from(this.bucketName).remove([thumbKey, originalKey]);
 
     await this.prisma.file.update({ where: { id }, data: { deletedAt: new Date() } });
     return { ok: true };

@@ -1,5 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
+import { FilesService } from '../common/files/files.service'
+import { Express } from 'express'
 
 /** Minimal user info extracted from JWT for authorization checks. */
 export interface AuthUser {
@@ -15,7 +17,7 @@ export interface AuthUser {
  */
 @Injectable()
 export class ProjectsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly files: FilesService) {}
 
   /** Check if user has 'admin' role. */
   private isAdmin(user: AuthUser) {
@@ -439,6 +441,63 @@ export class ProjectsService {
         reviewNotes,
       },
     })
+  }
+
+  // Thumbnails
+
+  async setProjectThumbnail(user: AuthUser, projectId: number, file: Express.Multer.File) {
+    await this.assertProjectManage(user, projectId)
+    const project = await this.prisma.project.findUnique({ where: { id: projectId } })
+    if (!project) throw new NotFoundException('Project not found')
+
+    if (project.thumbnailFileId) {
+      await this.files.removeThumbnailPairById(project.thumbnailFileId, { sub: user.id, role: user.roles?.[0] })
+    }
+
+    const { thumbnail, thumbnailUrl } = await this.files.createWithThumbnail({ ownerId: user.id, file, type: 'project_thumbnail' })
+    const updated = await this.prisma.project.update({ where: { id: projectId }, data: { thumbnailFileId: thumbnail.id } })
+    return { project: updated, thumbnailUrl }
+  }
+
+  async removeProjectThumbnail(user: AuthUser, projectId: number) {
+    await this.assertProjectManage(user, projectId)
+    const project = await this.prisma.project.findUnique({ where: { id: projectId } })
+    if (!project) throw new NotFoundException('Project not found')
+    if (project.thumbnailFileId) {
+      await this.files.removeThumbnailPairById(project.thumbnailFileId, { sub: user.id, role: user.roles?.[0] })
+      await this.prisma.project.update({ where: { id: projectId }, data: { thumbnailFileId: null } })
+    }
+    return { success: true }
+  }
+
+  async setElevationThumbnail(user: AuthUser, elevationId: number, file: Express.Multer.File) {
+    const elevation = await this.prisma.elevation.findUnique({ where: { id: elevationId } })
+    if (!elevation) throw new NotFoundException('Elevation not found')
+    const b = await this.prisma.building.findUnique({ where: { id: elevation.buildingId } })
+    if (!b) throw new NotFoundException('Building not found')
+    await this.assertProjectManage(user, b.projectId)
+
+    if (elevation.thumbnailFileId) {
+      await this.files.removeThumbnailPairById(elevation.thumbnailFileId, { sub: user.id, role: user.roles?.[0] })
+    }
+
+    const { thumbnail, thumbnailUrl } = await this.files.createWithThumbnail({ ownerId: user.id, file, type: 'elevation_thumbnail' })
+    const updated = await this.prisma.elevation.update({ where: { id: elevationId }, data: { thumbnailFileId: thumbnail.id } })
+    return { elevation: updated, thumbnailUrl }
+  }
+
+  async removeElevationThumbnail(user: AuthUser, elevationId: number) {
+    const elevation = await this.prisma.elevation.findUnique({ where: { id: elevationId } })
+    if (!elevation) throw new NotFoundException('Elevation not found')
+    const b = await this.prisma.building.findUnique({ where: { id: elevation.buildingId } })
+    if (!b) throw new NotFoundException('Building not found')
+    await this.assertProjectManage(user, b.projectId)
+
+    if (elevation.thumbnailFileId) {
+      await this.files.removeThumbnailPairById(elevation.thumbnailFileId, { sub: user.id, role: user.roles?.[0] })
+      await this.prisma.elevation.update({ where: { id: elevationId }, data: { thumbnailFileId: null } })
+    }
+    return { success: true }
   }
 }
 
