@@ -52,6 +52,14 @@ export class UsersController {
     return { username, email, role, roles };
   }
 
+  // GET /api/v1/users/me/assignments
+  // Buildings and elevations where the current user is assigned as subcontractor
+  @UseGuards(AuthGuard)
+  @Get('me/assignments')
+  async getMyAssignments(@Req() req: any) {
+    return this.usersService.getMyAssignments(Number(req.user.sub));
+  }
+
   // Get by id
   @UseGuards(AuthGuard)
   @Get(':id')

@@ -135,4 +135,15 @@ export class UsersService {
     const roles = await this.getRolesForUser(userId);
     return { id: userId, roles };
   }
+
+  async getMyAssignments(userId: number) {
+    return this.prisma.building.findMany({
+      where: { assignments: { some: { subcontractorId: userId } } },
+      include: {
+        project: { select: { id: true, name: true } },
+        elevations: { select: { id: true, name: true, code: true } },
+      },
+      orderBy: { id: 'asc' },
+    });
+  }
 }

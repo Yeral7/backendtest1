@@ -28,6 +28,8 @@ type CreateWithThumbnailParams = {
   ownerId: number;
   file: Express.Multer.File;
   type?: string;
+  fileableId?: bigint | number;
+  fileableType?: bigint | number;
 };
 
 @Injectable()
@@ -186,7 +188,7 @@ export class FilesService {
   }
 
   async createWithThumbnail(params: CreateWithThumbnailParams) {
-    const { ownerId, file, type } = params;
+    const { ownerId, file, type, fileableId, fileableType } = params;
     if (!file) throw new NotFoundException('File not provided');
 
     const id = uuid();
@@ -217,6 +219,8 @@ export class FilesService {
         extension: 'jpg',
         mime: 'image/jpeg',
         type: type ?? undefined,
+        fileableId: typeof fileableId === 'bigint' ? fileableId : (fileableId != null ? BigInt(fileableId) : undefined),
+        fileableType: typeof fileableType === 'bigint' ? fileableType : (fileableType != null ? BigInt(fileableType) : undefined),
       },
     });
 

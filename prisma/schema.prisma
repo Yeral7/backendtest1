@@ -194,7 +194,6 @@ model Project {
   createdAt         DateTime             @default(now()) @map("created_at")
   updatedAt         DateTime             @updatedAt @map("updated_at")
   deletedAt         DateTime?            @map("deleted_at")
-  thumbnailFileId   Int?                 @map("thumbnail_file_id")
   buildings         Building[]
   elevationProgress ElevationProgress[]
   applications      ProjectApplication[]
@@ -202,7 +201,6 @@ model Project {
   members           ProjectUser[]
   createdByUser     User?                @relation("ProjectCreatedBy", fields: [createdBy], references: [id])
   ownerUser         User?                @relation("ProjectOwner", fields: [userId], references: [id])
-  thumbnailFile     File?                @relation(fields: [thumbnailFileId], references: [id])
 
   @@map("projects")
 }
@@ -266,12 +264,10 @@ model Elevation {
   buildingId Int                       @map("building_id")
   name       String
   code       String?
-  thumbnailFileId Int?                 @map("thumbnail_file_id")
   createdAt  DateTime                  @default(now()) @map("created_at")
   progress   ElevationProgress[]
   reviews    ElevationProgressReview[]
   building   Building                  @relation(fields: [buildingId], references: [id], onDelete: Cascade)
-  thumbnailFile File?                  @relation(fields: [thumbnailFileId], references: [id])
 
   @@index([buildingId])
   @@map("elevations")

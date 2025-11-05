@@ -40,6 +40,16 @@ export class ProjectsController {
     return this.svc.get({ id: Number(req.user.sub), roles: req.user.roles ?? [] }, Number(id))
   }
 
+  /** Read project scope: applications and products configured for the project. */
+  @Roles('admin', 'field manager', 'subcontractor')
+  @Get(':id/scope')
+  async getScope(@Req() req: any, @Param('id') id: string) {
+    return this.svc.getScope(
+      { id: Number(req.user.sub), roles: req.user.roles ?? [] },
+      Number(id),
+    )
+  }
+
   /** Update project details. */
   @Put(':id')
   async update(@Req() req: any, @Param('id') id: string, @Body() dto: UpdateProjectDto) {

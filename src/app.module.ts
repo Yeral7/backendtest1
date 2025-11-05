@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { FilesModule } from './common/files/files.module';
 import { ProjectsModule } from './projects/projects.module';
+import { MaterialsModule } from './materials/materials.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { ProjectsModule } from './projects/projects.module';
     UsersModule,
     FilesModule,
     ProjectsModule,
+    MaterialsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

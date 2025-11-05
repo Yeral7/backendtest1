@@ -188,6 +188,40 @@ export class ProjectsService {
     return this.prisma.building.delete({ where: { id: buildingId } })
   }
 
+  /**
+   * Read project scope: applications and products configured for a project.
+   * Access: FM/Admin/Members OR subcontractors assigned to any building in the project.
+   */
+  async getScope(user: AuthUser, projectId: number) {
+    // Allow managers/members; otherwise allow assigned subcontractors to any building in project
+    try {
+      await this.assertProjectManage(user, projectId)
+    } catch {
+      const assigned = await this.prisma.buildingAssignment.findFirst({
+        where: { subcontractorId: user.id, building: { projectId } },
+      })
+      if (!assigned) throw new ForbiddenException()
+    }
+
+    const applications = await this.prisma.projectApplication.findMany({
+      where: { projectId },
+      orderBy: { applicationId: 'asc' },
+      include: {
+        application: { select: { id: true, name: true, code: true } },
+      },
+    })
+
+    const products = await this.prisma.projectProduct.findMany({
+      where: { projectId },
+      orderBy: { productId: 'asc' },
+      include: {
+        product: { select: { id: true, name: true, specId: true, variantId: true } },
+      },
+    })
+
+    return { applications, products }
+  }
+
   // ------------------------
   // Elevations
   // ------------------------
@@ -450,22 +484,32 @@ export class ProjectsService {
     const project = await this.prisma.project.findUnique({ where: { id: projectId } })
     if (!project) throw new NotFoundException('Project not found')
 
-    if (project.thumbnailFileId) {
-      await this.files.removeThumbnailPairById(project.thumbnailFileId, { sub: user.id, role: user.roles?.[0] })
+    // If an old polymorphic thumbnail exists, remove it first
+    const existing = await this.prisma.file.findFirst({
+      where: { deletedAt: null, type: 'project_thumbnail', fileableId: BigInt(projectId) },
+    })
+    if (existing) {
+      await this.files.removeThumbnailPairById(existing.id, { sub: user.id, role: user.roles?.[0] })
     }
 
-    const { thumbnail, thumbnailUrl } = await this.files.createWithThumbnail({ ownerId: user.id, file, type: 'project_thumbnail' })
-    const updated = await this.prisma.project.update({ where: { id: projectId }, data: { thumbnailFileId: thumbnail.id } })
-    return { project: updated, thumbnailUrl }
+    const { thumbnail, thumbnailUrl } = await this.files.createWithThumbnail({
+      ownerId: user.id,
+      file,
+      type: 'project_thumbnail',
+      fileableId: BigInt(projectId),
+    })
+    return { project, thumbnailUrl }
   }
 
   async removeProjectThumbnail(user: AuthUser, projectId: number) {
     await this.assertProjectManage(user, projectId)
     const project = await this.prisma.project.findUnique({ where: { id: projectId } })
     if (!project) throw new NotFoundException('Project not found')
-    if (project.thumbnailFileId) {
-      await this.files.removeThumbnailPairById(project.thumbnailFileId, { sub: user.id, role: user.roles?.[0] })
-      await this.prisma.project.update({ where: { id: projectId }, data: { thumbnailFileId: null } })
+    const existing = await this.prisma.file.findFirst({
+      where: { deletedAt: null, type: 'project_thumbnail', fileableId: BigInt(projectId) },
+    })
+    if (existing) {
+      await this.files.removeThumbnailPairById(existing.id, { sub: user.id, role: user.roles?.[0] })
     }
     return { success: true }
   }
@@ -477,13 +521,21 @@ export class ProjectsService {
     if (!b) throw new NotFoundException('Building not found')
     await this.assertProjectManage(user, b.projectId)
 
-    if (elevation.thumbnailFileId) {
-      await this.files.removeThumbnailPairById(elevation.thumbnailFileId, { sub: user.id, role: user.roles?.[0] })
+    // Remove existing polymorphic elevation thumbnail if any
+    const existing = await this.prisma.file.findFirst({
+      where: { deletedAt: null, type: 'elevation_thumbnail', fileableId: BigInt(elevationId) },
+    })
+    if (existing) {
+      await this.files.removeThumbnailPairById(existing.id, { sub: user.id, role: user.roles?.[0] })
     }
 
-    const { thumbnail, thumbnailUrl } = await this.files.createWithThumbnail({ ownerId: user.id, file, type: 'elevation_thumbnail' })
-    const updated = await this.prisma.elevation.update({ where: { id: elevationId }, data: { thumbnailFileId: thumbnail.id } })
-    return { elevation: updated, thumbnailUrl }
+    const { thumbnail, thumbnailUrl } = await this.files.createWithThumbnail({
+      ownerId: user.id,
+      file,
+      type: 'elevation_thumbnail',
+      fileableId: BigInt(elevationId),
+    })
+    return { elevation, thumbnailUrl }
   }
 
   async removeElevationThumbnail(user: AuthUser, elevationId: number) {
@@ -493,9 +545,11 @@ export class ProjectsService {
     if (!b) throw new NotFoundException('Building not found')
     await this.assertProjectManage(user, b.projectId)
 
-    if (elevation.thumbnailFileId) {
-      await this.files.removeThumbnailPairById(elevation.thumbnailFileId, { sub: user.id, role: user.roles?.[0] })
-      await this.prisma.elevation.update({ where: { id: elevationId }, data: { thumbnailFileId: null } })
+    const existing = await this.prisma.file.findFirst({
+      where: { deletedAt: null, type: 'elevation_thumbnail', fileableId: BigInt(elevationId) },
+    })
+    if (existing) {
+      await this.files.removeThumbnailPairById(existing.id, { sub: user.id, role: user.roles?.[0] })
     }
     return { success: true }
   }
