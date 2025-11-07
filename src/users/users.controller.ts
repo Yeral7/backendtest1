@@ -9,6 +9,7 @@ import {
   Put,
   Req,
   UseGuards,
+  Query,
 } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard';
 import { UsersService } from './users.service';
@@ -34,10 +35,11 @@ export class UsersController {
     });
   }
 
-  // List users (requires authentication)
+  // List users (requires authentication). Supports role filter: /users?role=subcontractor
   @UseGuards(AuthGuard)
   @Get()
-  async findAll() {
+  async findAll(@Query('role') role?: string) {
+    if (role) return this.usersService.findByRole(role);
     return this.usersService.findAll();
   }
 

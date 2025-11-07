@@ -45,6 +45,7 @@ class AllowFileTypesValidator extends FileValidator<{ mimes?: string[]; exts?: s
   }
 }
 
+// Handles generic file upload/update/delete endpoints (secured by AuthGuard)
 @Controller('files')
 export class FilesController {
   constructor(private readonly filesService: FilesService) {}
@@ -68,8 +69,10 @@ export class FilesController {
       })
     )
     file: Express.Multer.File,
+    // Optional logical type tag to categorize the file
     @Body('type') type?: string,
   ) {
+    // Owner is inferred from the authenticated user (JWT via AuthGuard)
     const ownerId = Number(req.user?.sub);
     if (!ownerId || Number.isNaN(ownerId)) {
       throw new ForbiddenException('Invalid user context');
@@ -101,7 +104,9 @@ export class FilesController {
     @Body() body: any,
   ) {
     const user = req.user;
+    // When replace=true and a file is provided, the stored object is overwritten (same path)
     const replace = body?.replace === true || body?.replace === 'true';
+    // Optional metadata updates
     const name = body?.name as string | undefined;
     const type = body?.type as string | undefined;
     return this.filesService.update({ id: Number(id), user, file, replace, name, type });
@@ -111,6 +116,7 @@ export class FilesController {
   @UseGuards(AuthGuard)
   @Delete(':id')
   async remove(@Param('id') id: string, @Req() req: any) {
+    // Removes from storage and soft-deletes the DB row
     return this.filesService.remove({ id: Number(id), user: req.user });
   }
 }

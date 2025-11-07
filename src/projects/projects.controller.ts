@@ -182,6 +182,15 @@ export class ProjectsController {
 
   // Assignments (building ↔ subcontractor)
 
+  /** List assignments for a project. */
+  @Get(':id/assignments')
+  async listAssignments(@Req() req: any, @Param('id') id: string) {
+    return this.svc.listAssignments(
+      { id: Number(req.user.sub), roles: req.user.roles ?? [] },
+      Number(id),
+    )
+  }
+
   /** Assign a subcontractor to a building. */
   @Post(':id/assignments')
   async assign(
@@ -381,32 +390,6 @@ export class ProjectsController {
   }
 
   // Thumbnails
-
-  /** Set project thumbnail. */
-  @Roles('admin', 'field manager')
-  @Post(':id/thumbnail')
-  @UseInterceptors(FileInterceptor('file'))
-  async setProjectThumbnail(
-    @Req() req: any,
-    @Param('id') id: string,
-    @UploadedFile() file: Express.Multer.File,
-  ) {
-    return this.svc.setProjectThumbnail(
-      { id: Number(req.user.sub), roles: req.user.roles ?? [] },
-      Number(id),
-      file,
-    )
-  }
-
-  /** Remove project thumbnail. */
-  @Roles('admin', 'field manager')
-  @Delete(':id/thumbnail')
-  async removeProjectThumbnail(@Req() req: any, @Param('id') id: string) {
-    return this.svc.removeProjectThumbnail(
-      { id: Number(req.user.sub), roles: req.user.roles ?? [] },
-      Number(id),
-    )
-  }
 
   /** Set elevation thumbnail. */
   @Roles('admin', 'field manager')

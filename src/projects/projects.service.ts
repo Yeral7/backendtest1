@@ -29,6 +29,18 @@ export class ProjectsService {
     return user.roles?.includes('field manager')
   }
 
+  private async projectImageUrls(projectId: number) {
+    const f = await this.prisma.file.findFirst({
+      where: { deletedAt: null, type: 'project_thumbnail', fileableId: BigInt(projectId) },
+      orderBy: { id: 'desc' },
+    })
+    if (!f) return { image: null, thumbnail: null }
+    const thumbUrl = await this.files.getPublicUrl(f.path)
+    const originalPath = f.path.replace('/thumbnails/', '/original/')
+    const origUrl = await this.files.getPublicUrl(originalPath)
+    return { image: origUrl, thumbnail: thumbUrl }
+  }
+
   /**
    * Create a new project owned by the authenticated user.
    * @param user - Authenticated user context
@@ -57,7 +69,13 @@ export class ProjectsService {
       if (!this.isFieldManager(user)) return []
       where.userId = user.id
     }
-    return this.prisma.project.findMany({ where, orderBy: { id: 'desc' } })
+    const rows = await this.prisma.project.findMany({ where, orderBy: { id: 'desc' } })
+    return Promise.all(
+      rows.map(async (p) => {
+        const urls = await this.projectImageUrls(p.id)
+        return { ...p, ...urls }
+      }),
+    )
   }
 
   /**
@@ -69,7 +87,8 @@ export class ProjectsService {
     const project = await this.prisma.project.findFirst({ where: { id, deletedAt: null } })
     if (!project) throw new NotFoundException('Project not found')
     if (!this.isAdmin(user) && project.userId !== user.id) throw new ForbiddenException()
-    return project
+    const urls = await this.projectImageUrls(project.id)
+    return { ...project, ...urls }
   }
 
   /**
@@ -260,6 +279,26 @@ export class ProjectsService {
   // ------------------------
   // Assignments (Building ↔ Subcontractor)
   // ------------------------
+
+  /** List assignments for a project (building ↔ subcontractor). */
+  async listAssignments(user: AuthUser, projectId: number) {
+    await this.assertProjectManage(user, projectId)
+    const rows = await this.prisma.buildingAssignment.findMany({
+      where: { building: { projectId } },
+      include: {
+        building: { select: { id: true, name: true } },
+        subcontractor: { select: { id: true, username: true } },
+      },
+      orderBy: { id: 'asc' },
+    })
+    return rows.map((r) => ({
+      projectId,
+      buildingId: r.building.id,
+      buildingName: r.building.name,
+      subcontractorId: r.subcontractor.id,
+      subcontractorName: r.subcontractor.username,
+    }))
+  }
 
   /** Assign a subcontractor to a building under a project. */
   async assignSubcontractor(

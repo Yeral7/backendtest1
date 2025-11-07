@@ -39,6 +39,15 @@ export class UsersService {
     })) as SafeUser[];
   }
 
+  async findByRole(roleName: string): Promise<Array<{ id: number; username: string }>> {
+    const users = await this.prisma.user.findMany({
+      where: { roles: { some: { role: { name: roleName } } } },
+      select: { id: true, username: true },
+      orderBy: { id: 'asc' },
+    });
+    return users;
+  }
+
   async findOne(id: number): Promise<SafeUser | null> {
     return (await this.prisma.user.findUnique({
       where: { id },
