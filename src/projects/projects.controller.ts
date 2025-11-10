@@ -92,6 +92,38 @@ export class ProjectsController {
     return this.svc.getStructure({ id: Number(req.user.sub), roles: req.user.roles ?? [] }, Number(id))
   }
 
+  // Weekly Reviews (FM only)
+  @Roles('field manager')
+  @Get(':id/weekly-reviews')
+  async getWeeklyReviews(
+    @Req() req: any,
+    @Param('id') id: string,
+    @Query('weekStart') weekStart: string,
+  ) {
+    return this.svc.getWeeklyReviews(
+      { id: Number(req.user.sub), roles: req.user.roles ?? [] },
+      Number(id),
+      weekStart,
+    )
+  }
+
+  @Roles('field manager')
+  @Post(':id/weekly-reviews')
+  async upsertWeeklyReview(
+    @Req() req: any,
+    @Param('id') id: string,
+    @Body() dto: { elevationId: number; weekStart: string; percentComplete: number; notes?: string },
+  ) {
+    return this.svc.upsertWeeklyReview(
+      { id: Number(req.user.sub), roles: req.user.roles ?? [] },
+      Number(id),
+      Number(dto.elevationId),
+      dto.weekStart,
+      Number(dto.percentComplete),
+      dto.notes ?? null,
+    )
+  }
+
   /** Create a building in the project. */
   @Post(':id/buildings')
   async createBuilding(
@@ -391,30 +423,5 @@ export class ProjectsController {
 
   // Thumbnails
 
-  /** Set elevation thumbnail. */
-  @Roles('admin', 'field manager')
-  @Post(':id/elevations/:elevationId/thumbnail')
-  @UseInterceptors(FileInterceptor('file'))
-  async setElevationThumbnail(
-    @Req() req: any,
-    @Param('id') _id: string,
-    @Param('elevationId') elevationId: string,
-    @UploadedFile() file: Express.Multer.File,
-  ) {
-    return this.svc.setElevationThumbnail(
-      { id: Number(req.user.sub), roles: req.user.roles ?? [] },
-      Number(elevationId),
-      file,
-    )
-  }
-
-  /** Remove elevation thumbnail. */
-  @Roles('admin', 'field manager')
-  @Delete(':id/elevations/:elevationId/thumbnail')
-  async removeElevationThumbnail(@Req() req: any, @Param('elevationId') elevationId: string) {
-    return this.svc.removeElevationThumbnail(
-      { id: Number(req.user.sub), roles: req.user.roles ?? [] },
-      Number(elevationId),
-    )
-  }
+  // Elevation thumbnails are now exposed as image/thumbnail URLs in GET structure responses.
 }

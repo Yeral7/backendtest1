@@ -24,6 +24,18 @@ export class ProjectsService {
     return user.roles?.includes('admin')
   }
 
+  private async elevationImageUrls(elevationId: number) {
+    const f = await this.prisma.file.findFirst({
+      where: { deletedAt: null, type: 'elevation_thumbnail', fileableId: BigInt(elevationId) },
+      orderBy: { id: 'desc' },
+    })
+    if (!f) return { image: null, thumbnail: null }
+    const thumbUrl = await this.files.getPublicUrl(f.path)
+    const originalPath = f.path.replace('/thumbnails/', '/original/')
+    const origUrl = await this.files.getPublicUrl(originalPath)
+    return { image: origUrl, thumbnail: thumbUrl }
+  }
+
   /** Check if user has 'field manager' role. */
   private isFieldManager(user: AuthUser) {
     return user.roles?.includes('field manager')
@@ -39,6 +51,32 @@ export class ProjectsService {
     const originalPath = f.path.replace('/thumbnails/', '/original/')
     const origUrl = await this.files.getPublicUrl(originalPath)
     return { image: origUrl, thumbnail: thumbUrl }
+  }
+
+  private async computeProjectPercent(projectId: number) {
+    const elevations = await this.prisma.elevation.findMany({
+      where: { building: { projectId } },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    })
+    if (elevations.length === 0) return 0
+    const elevationIds = elevations.map((e) => e.id)
+    const reviews = await this.prisma.elevationProgressReview.findMany({
+      where: { elevationId: { in: elevationIds } },
+      orderBy: [{ elevationId: 'asc' }, { weekStart: 'desc' }],
+    })
+    const latest = new Map<number, number>()
+    for (const r of reviews as any[]) {
+      const eid = r.elevationId as number
+      if (!latest.has(eid)) {
+        const pct = Number(r.percentComplete as any)
+        if (!isNaN(pct)) latest.set(eid, pct)
+      }
+    }
+    const values = elevations.map((e) => Number(latest.get(e.id) ?? 0))
+    if (values.length === 0) return 0
+    const avg = values.reduce((a, b) => a + b, 0) / values.length
+    return Math.round(avg * 100) / 100
   }
 
   /**
@@ -73,9 +111,92 @@ export class ProjectsService {
     return Promise.all(
       rows.map(async (p) => {
         const urls = await this.projectImageUrls(p.id)
-        return { ...p, ...urls }
+        const percentComplete = await this.computeProjectPercent(p.id)
+        const buildingsCount = await this.prisma.building.count({ where: { projectId: p.id } })
+        return { ...p, percentComplete, buildingsCount, ...urls }
       }),
     )
+  }
+
+  // ------------------------
+  // Weekly Reviews (ElevationProgressReview)
+  // ------------------------
+
+  /** Read weekly reviews for a given project and weekStart date (YYYY-MM-DD). FM only via controller roles. */
+  async getWeeklyReviews(user: AuthUser, projectId: number, weekStartISO: string) {
+    await this.assertProjectManage(user, projectId)
+    const weekStart = new Date(weekStartISO)
+    const buildings = await this.prisma.building.findMany({
+      where: { projectId },
+      orderBy: { id: 'asc' },
+      include: { elevations: { orderBy: { id: 'asc' } } },
+    })
+    const elevationIds = buildings.flatMap((b) => b.elevations.map((e) => e.id))
+    const forWeek = new Map<number, number>()
+    const latest = new Map<number, number>()
+    if (elevationIds.length > 0) {
+      const cur = await this.prisma.elevationProgressReview.findMany({
+        where: { elevationId: { in: elevationIds }, weekStart },
+      })
+      for (const r of cur as any[]) {
+        const eid = r.elevationId as number
+        const pct = Number(r.percentComplete as any)
+        if (!isNaN(pct)) forWeek.set(eid, pct)
+      }
+      const all = await this.prisma.elevationProgressReview.findMany({
+        where: { elevationId: { in: elevationIds } },
+        orderBy: [{ elevationId: 'asc' }, { weekStart: 'desc' }],
+      })
+      for (const r of all as any[]) {
+        const eid = r.elevationId as number
+        if (!latest.has(eid)) {
+          const pct = Number(r.percentComplete as any)
+          if (!isNaN(pct)) latest.set(eid, pct)
+        }
+      }
+    }
+    return Promise.all(
+      buildings.map(async (b) => ({
+        ...b,
+        elevations: await Promise.all(
+          b.elevations.map(async (e) => ({
+            ...e,
+            percentCompleteForWeek: forWeek.has(e.id) ? Number(forWeek.get(e.id)) : null,
+            latestPercentComplete: Number(latest.get(e.id) ?? 0),
+            ...(await this.elevationImageUrls(e.id)),
+          })),
+        ),
+      })),
+    )
+  }
+
+  /** Upsert a weekly review for an elevation (FM only via controller roles). */
+  async upsertWeeklyReview(
+    user: AuthUser,
+    projectId: number,
+    elevationId: number,
+    weekStartISO: string,
+    percentComplete: number,
+    notes?: string | null,
+  ) {
+    const elevation = await this.prisma.elevation.findUnique({ where: { id: elevationId } })
+    if (!elevation) throw new NotFoundException('Elevation not found')
+    const building = await this.prisma.building.findUnique({ where: { id: elevation.buildingId } })
+    if (!building || building.projectId !== projectId) throw new NotFoundException('Elevation not in project')
+    await this.assertProjectManage(user, projectId)
+    const weekStart = new Date(weekStartISO)
+    await this.prisma.elevationProgressReview.upsert({
+      where: { elevationId_weekStart: { elevationId, weekStart } },
+      update: { percentComplete: percentComplete as any, notes: notes ?? undefined, decidedBy: user.id },
+      create: {
+        elevationId,
+        weekStart,
+        percentComplete: percentComplete as any,
+        decidedBy: user.id,
+        notes: notes ?? undefined,
+      },
+    })
+    return { success: true }
   }
 
   /**
@@ -88,7 +209,8 @@ export class ProjectsService {
     if (!project) throw new NotFoundException('Project not found')
     if (!this.isAdmin(user) && project.userId !== user.id) throw new ForbiddenException()
     const urls = await this.projectImageUrls(project.id)
-    return { ...project, ...urls }
+    const percentComplete = await this.computeProjectPercent(project.id)
+    return { ...project, percentComplete, ...urls }
   }
 
   /**
@@ -178,11 +300,46 @@ export class ProjectsService {
   /** Return project site structure (buildings with elevations). */
   async getStructure(user: AuthUser, projectId: number) {
     await this.assertProjectManage(user, projectId)
-    return this.prisma.building.findMany({
+    const buildings = await this.prisma.building.findMany({
       where: { projectId },
       orderBy: { id: 'asc' },
       include: { elevations: { orderBy: { id: 'asc' } } },
     })
+    const elevationIds = buildings.flatMap((b) => b.elevations.map((e) => e.id))
+    const latest = new Map<number, number>()
+    if (elevationIds.length > 0) {
+      const reviews = await this.prisma.elevationProgressReview.findMany({
+        where: { elevationId: { in: elevationIds } },
+        orderBy: [{ elevationId: 'asc' }, { weekStart: 'desc' }],
+      })
+      for (const r of reviews as any[]) {
+        const eid = r.elevationId as number
+        if (!latest.has(eid)) {
+          const pct = Number(r.percentComplete as any)
+          if (!isNaN(pct)) latest.set(eid, pct)
+        }
+      }
+    }
+    return Promise.all(
+      buildings.map(async (b) => {
+        const elevationPercentsAll = b.elevations.map((e) => Number(latest.get(e.id) ?? 0))
+        const buildingPct =
+          elevationPercentsAll.length > 0
+            ? Math.round((elevationPercentsAll.reduce((a, c) => a + c, 0) / elevationPercentsAll.length) * 100) / 100
+            : 0
+        return {
+          ...b,
+          percentComplete: buildingPct,
+          elevations: await Promise.all(
+            b.elevations.map(async (e) => ({
+              ...e,
+              percentComplete: latest.get(e.id) ?? 0,
+              ...(await this.elevationImageUrls(e.id)),
+            })),
+          ),
+        }
+      }),
+    )
   }
 
   /** Create a building under a project. */
