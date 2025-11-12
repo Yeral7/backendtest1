@@ -125,18 +125,18 @@ export class ProjectsController {
   }
 
   /** Create a building in the project. */
-  @Post(':id/buildings')
-  async createBuilding(
-    @Req() req: any,
-    @Param('id') id: string,
-    @Body() dto: CreateBuildingDto,
-  ) {
-    return this.svc.createBuilding(
-      { id: Number(req.user.sub), roles: req.user.roles ?? [] },
-      Number(id),
-      { name: dto.name },
-    )
-  }
+  // @Post(':id/buildings')
+  // async createBuilding(
+  //   @Req() req: any,
+  //   @Param('id') id: string,
+  //   @Body() dto: CreateBuildingDto,
+  // ) {
+  //   return this.svc.createBuilding(
+  //     { id: Number(req.user.sub), roles: req.user.roles ?? [] },
+  //     Number(id),
+  //     { name: dto.name },
+  //   )
+  // }
 
   /** Update a building (name). */
   @Patch(':id/buildings/:buildingId')

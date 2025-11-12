@@ -4,7 +4,7 @@ import { AuthModule } from '../auth/auth.module'
 import { ProjectsService } from './projects.service'
 import { ProjectsController } from './projects.controller'
 import { FilesModule } from '../common/files/files.module'
-
+import { BuildingsController } from './buildings/buildings.controller'
 /**
  * Module: Projects
  *
@@ -14,6 +14,6 @@ import { FilesModule } from '../common/files/files.module'
 @Module({
   imports: [PrismaModule, forwardRef(() => AuthModule), FilesModule],
   providers: [ProjectsService],
-  controllers: [ProjectsController],
+  controllers: [ProjectsController, BuildingsController],
 })
 export class ProjectsModule {}
