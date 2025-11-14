@@ -92,38 +92,6 @@ export class ProjectsController {
     return this.svc.getStructure({ id: Number(req.user.sub), roles: req.user.roles ?? [] }, Number(id))
   }
 
-  // Weekly Reviews (FM only)
-  @Roles('field manager')
-  @Get(':id/weekly-reviews')
-  async getWeeklyReviews(
-    @Req() req: any,
-    @Param('id') id: string,
-    @Query('weekStart') weekStart: string,
-  ) {
-    return this.svc.getWeeklyReviews(
-      { id: Number(req.user.sub), roles: req.user.roles ?? [] },
-      Number(id),
-      weekStart,
-    )
-  }
-
-  @Roles('field manager')
-  @Post(':id/weekly-reviews')
-  async upsertWeeklyReview(
-    @Req() req: any,
-    @Param('id') id: string,
-    @Body() dto: { elevationId: number; weekStart: string; percentComplete: number; notes?: string },
-  ) {
-    return this.svc.upsertWeeklyReview(
-      { id: Number(req.user.sub), roles: req.user.roles ?? [] },
-      Number(id),
-      Number(dto.elevationId),
-      dto.weekStart,
-      Number(dto.percentComplete),
-      dto.notes ?? null,
-    )
-  }
-
   /** Create a building in the project. */
   // @Post(':id/buildings')
   // async createBuilding(
@@ -209,47 +177,6 @@ export class ProjectsController {
     return this.svc.deleteElevation(
       { id: Number(req.user.sub), roles: req.user.roles ?? [] },
       Number(elevationId),
-    )
-  }
-
-  // Assignments (building ↔ subcontractor)
-
-  /** List assignments for a project. */
-  @Get(':id/assignments')
-  async listAssignments(@Req() req: any, @Param('id') id: string) {
-    return this.svc.listAssignments(
-      { id: Number(req.user.sub), roles: req.user.roles ?? [] },
-      Number(id),
-    )
-  }
-
-  /** Assign a subcontractor to a building. */
-  @Post(':id/assignments')
-  async assign(
-    @Req() req: any,
-    @Param('id') id: string,
-    @Body() dto: AssignmentDto,
-  ) {
-    return this.svc.assignSubcontractor(
-      { id: Number(req.user.sub), roles: req.user.roles ?? [] },
-      Number(id),
-      Number(dto.buildingId),
-      Number(dto.subcontractorId),
-    )
-  }
-
-  /** Unassign a subcontractor from a building. */
-  @Delete(':id/assignments')
-  async unassign(
-    @Req() req: any,
-    @Param('id') id: string,
-    @Body() dto: AssignmentDto,
-  ) {
-    return this.svc.unassignSubcontractor(
-      { id: Number(req.user.sub), roles: req.user.roles ?? [] },
-      Number(id),
-      Number(dto.buildingId),
-      Number(dto.subcontractorId),
     )
   }
 
