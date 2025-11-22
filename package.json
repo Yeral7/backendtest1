@@ -8,7 +8,6 @@
   "scripts": {
     "build": "nest build",
     "vercel-build": "prisma generate && prisma db push && nest build",
-    "postinstall": "prisma generate",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",
