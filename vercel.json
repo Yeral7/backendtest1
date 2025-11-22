@@ -2,14 +2,14 @@
   "version": 2,
   "builds": [
     {
-      "src": "dist/handler.js",
+      "src": "dist/main.js",
       "use": "@vercel/node"
     }
   ],
   "routes": [
     {
       "src": "/(.*)",
-      "dest": "dist/handler.js"
+      "dest": "dist/main.js"
     }
   ],
   "installCommand": "npm install",
