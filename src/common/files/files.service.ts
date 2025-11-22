@@ -203,7 +203,7 @@ export class FilesService {
     const { ownerId, file, type, fileableId, fileableType } = params;
     if (!file) throw new NotFoundException('File not provided');
 
-    const id = 'uuid()--' + Date.now(); // Temporary ID for storage keys
+    const id = 'uuid()-' + Date.now(); // Temporary ID for storage keys
     // Storage keys for the pair
     const originalKey = `images/original/${id}.jpg`;
     const thumbnailKey = `images/thumbnails/${id}.jpg`;
