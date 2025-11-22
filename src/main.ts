@@ -40,18 +40,18 @@ async function bootstrap() {
   return cachedApp;
 }
 
+// Export handler for Vercel serverless
+export default async function handler(req, res) {
+  const app = await bootstrap();
+  return app(req, res);
+}
+
 // For local development
-if (process.env.NODE_ENV !== 'production') {
+if (require.main === module) {
   bootstrap().then(app => {
     const port = process.env.PORT ?? 3000;
     app.listen(port, () => {
       console.log(`Application is running on: http://localhost:${port}`);
     });
   });
-}
-
-// Export handler for Vercel serverless
-export default async function handler(req, res) {
-  const app = await bootstrap();
-  return app(req, res);
 }
