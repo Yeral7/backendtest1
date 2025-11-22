@@ -24,8 +24,7 @@ model User {
   projectsCreated     Project[]                 @relation("ProjectCreatedBy")
   projectsOwned       Project[]                 @relation("ProjectOwner")
   roles               RoleUser[]
-  test                String?                   @default("")
-  
+
   @@map("users")
 }
 
