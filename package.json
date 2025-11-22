@@ -22,7 +22,8 @@
     "prisma:generate:edge": "prisma generate --no-engine",
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "vercel-build": "prisma generate && prisma migrate deploy && next build",
   },
   "prisma": {
     "seed": "ts-node --transpile-only prisma/seed.ts"
