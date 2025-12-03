@@ -60,6 +60,10 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 # Local test upload inputs (ignored)
 /test-files/
 /upload
+<<<<<<< HEAD
 
 # Local documentation (not for repo)
 ARCHITECTURE.md
+=======
+.vercel
+>>>>>>> 3a62385759923a3d38951919942df61a4b3fb90c

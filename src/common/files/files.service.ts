@@ -2,7 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { PrismaService } from '../../prisma/prisma.service';
 import { Express } from 'express';
 import sharp from 'sharp';
-import { v4 as uuid } from 'uuid';
+// import { v4 as uuid } from 'uuid';
 
 type CreateParams = {
   ownerId: number;
@@ -203,7 +203,7 @@ export class FilesService {
     const { ownerId, file, type, fileableId, fileableType } = params;
     if (!file) throw new NotFoundException('File not provided');
 
-    const id = uuid();
+    const id = 'uuid()-' + Date.now(); // Temporary ID for storage keys
     // Storage keys for the pair
     const originalKey = `images/original/${id}.jpg`;
     const thumbnailKey = `images/thumbnails/${id}.jpg`;
