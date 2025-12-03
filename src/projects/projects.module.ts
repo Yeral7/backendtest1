@@ -1,27 +1,29 @@
 import { Module, forwardRef } from '@nestjs/common'
 import { PrismaModule } from '../prisma/prisma.module'
 import { AuthModule } from '../auth/auth.module'
+import { FilesModule } from '../common/files/files.module'
+
 import { ProjectsService } from './projects.service'
 import { ProjectsController } from './projects.controller'
-import { FilesModule } from '../common/files/files.module'
-import { BuildingsController } from './buildings/buildings.controller'
+
 import { BuildingsService } from './buildings/buildings.service'
-import { ElevationsController } from './elevations/elevations.controller'
+import { BuildingsController } from './buildings/buildings.controller'
+
 import { ElevationsService } from './elevations/elevations.service'
-import { AssignmentsController } from './assignments/assignments.controller'
+import { ElevationsController } from './elevations/elevations.controller'
+
 import { AssignmentsService } from './assignments/assignments.service'
-import { ProgressController } from './progress/progress.controller'
+import { AssignmentsController } from './assignments/assignments.controller'
+
 import { ProgressService } from './progress/progress.service'
-import { ReportsController } from './reports/reports.controller'
+import { ProgressController } from './progress/progress.controller'
+
 import { ReportsService } from './reports/reports.service'
-import { WeeklyReviewsController } from './weekly-reviews/weekly-reviews.controller'
+import { ReportsController } from './reports/reports.controller'
+
 import { WeeklyReviewsService } from './weekly-reviews/weekly-reviews.service'
-/**
- * Module: Projects
- *
- * Wires up ProjectsController, ProjectsService, and required dependencies (Prisma, Auth).
- * Provides CRUD and membership management for projects.
- */
+import { WeeklyReviewsController } from './weekly-reviews/weekly-reviews.controller'
+
 @Module({
   imports: [PrismaModule, forwardRef(() => AuthModule), FilesModule],
   providers: [

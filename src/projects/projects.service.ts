@@ -342,27 +342,9 @@ export class ProjectsService {
     )
   }
 
-  /** Create a building under a project. */
-  async createBuilding(user: AuthUser, projectId: number, data: { name: string }) {
-    await this.assertProjectManage(user, projectId)
-    return this.prisma.building.create({ data: { name: data.name, projectId } })
-  }
-
-  /** Update a building (name). */
-  async updateBuilding(user: AuthUser, buildingId: number, data: { name?: string }) {
-    const b = await this.prisma.building.findUnique({ where: { id: buildingId } })
-    if (!b) throw new NotFoundException('Building not found')
-    await this.assertProjectManage(user, b.projectId)
-    return this.prisma.building.update({ where: { id: buildingId }, data: { name: data.name ?? undefined } })
-  }
-
-  /** Delete a building (cascade via FK). */
-  async deleteBuilding(user: AuthUser, buildingId: number) {
-    const b = await this.prisma.building.findUnique({ where: { id: buildingId } })
-    if (!b) throw new NotFoundException('Building not found')
-    await this.assertProjectManage(user, b.projectId)
-    return this.prisma.building.delete({ where: { id: buildingId } })
-  }
+  // ------------------------
+  // Buildings - MOVED to BuildingsService
+  // ------------------------
 
   /**
    * Read project scope: applications and products configured for a project.
@@ -399,231 +381,24 @@ export class ProjectsService {
   }
 
   // ------------------------
-  // Elevations
+  // Elevations - MOVED to ElevationsService
   // ------------------------
 
-  /** Create an elevation for a building. */
-  async createElevation(user: AuthUser, buildingId: number, data: { name: string; code?: string | null }) {
-    const b = await this.prisma.building.findUnique({ where: { id: buildingId } })
-    if (!b) throw new NotFoundException('Building not found')
-    await this.assertProjectManage(user, b.projectId)
-    return this.prisma.elevation.create({ data: { name: data.name, code: data.code ?? null, buildingId } })
-  }
-
-  /** Update an elevation (name/code). */
-  async updateElevation(user: AuthUser, elevationId: number, data: { name?: string; code?: string | null }) {
-    const e = await this.prisma.elevation.findUnique({ where: { id: elevationId } })
-    if (!e) throw new NotFoundException('Elevation not found')
-    const b = await this.prisma.building.findUnique({ where: { id: e.buildingId } })
-    if (!b) throw new NotFoundException('Building not found')
-    await this.assertProjectManage(user, b.projectId)
-    return this.prisma.elevation.update({
-      where: { id: elevationId },
-      data: { name: data.name ?? undefined, code: data.code ?? undefined },
-    })
-  }
-
-  /** Delete an elevation. */
-  async deleteElevation(user: AuthUser, elevationId: number) {
-    const e = await this.prisma.elevation.findUnique({ where: { id: elevationId } })
-    if (!e) throw new NotFoundException('Elevation not found')
-    const b = await this.prisma.building.findUnique({ where: { id: e.buildingId } })
-    if (!b) throw new NotFoundException('Building not found')
-    await this.assertProjectManage(user, b.projectId)
-    return this.prisma.elevation.delete({ where: { id: elevationId } })
-  }
-
   // ------------------------
-  // Assignments (Building ↔ Subcontractor)
-  // ------------------------
-  // Logic moved to AssignmentsService.
-
-  // ------------------------
-  // Progress (daily report skeleton)
+  // Assignments - MOVED to AssignmentsService
   // ------------------------
 
-  /** Create a minimal daily progress entry with one item (application or product). */
-  async createProgress(
-    user: AuthUser,
-    projectId: number,
-    data: {
-      buildingId: number
-      elevationId: number
-      applicationId?: number | null
-      productId?: number | null
-      quantity: string
-      unit: 'SQ' | 'LF' | 'EACH'
-      notes?: string | null
-    },
-  ) {
-    // Allow FM/admin/members, or assigned subcontractor
-    await this.assertReportAccess(user, projectId, data.buildingId)
-    if (!data.applicationId && !data.productId) throw new ForbiddenException('Choose application or product')
-    if (data.applicationId && data.productId) throw new ForbiddenException('Choose only one mode')
+  // ------------------------
+  // Progress - MOVED to ProgressService
+  // ------------------------
 
-    // Validate structure binding & scope
-    const building = await this.prisma.building.findUnique({ where: { id: data.buildingId } })
-    if (!building || building.projectId !== projectId) throw new NotFoundException('Building not in project')
-    const elevation = await this.prisma.elevation.findUnique({ where: { id: data.elevationId } })
-    if (!elevation || elevation.buildingId !== building.id) throw new NotFoundException('Elevation not in building')
+  // ------------------------
+  // Reports - MOVED to ReportsService
+  // ------------------------
 
-    if (data.applicationId) {
-      const app = await this.prisma.application.findUnique({ where: { id: data.applicationId } })
-      if (!app) throw new NotFoundException('Application not found')
-      const inScope = await this.prisma.projectApplication.findUnique({
-        where: { projectId_applicationId: { projectId, applicationId: data.applicationId } },
-      })
-      if (!inScope) throw new ForbiddenException('Application not in project scope')
-    }
-    if (data.productId) {
-      const prod = await this.prisma.product.findUnique({ where: { id: data.productId } })
-      if (!prod) throw new NotFoundException('Product not found')
-      const inScope = await this.prisma.projectProduct.findUnique({
-        where: { projectId_productId: { projectId, productId: data.productId } },
-      })
-      if (!inScope) throw new ForbiddenException('Product not in project scope')
-    }
-
-    return this.prisma.$transaction(async (tx) => {
-      const progress = await tx.elevationProgress.create({
-        data: {
-          projectId,
-          buildingId: data.buildingId,
-          elevationId: data.elevationId,
-          submittedBy: user.id,
-          notes: data.notes ?? null,
-        },
-      })
-      await tx.elevationProgressItem.create({
-        data: {
-          progressId: progress.id,
-          applicationId: data.applicationId ?? null,
-          productId: data.productId ?? null,
-          quantity: data.quantity as any, // Decimal string
-          unit: data.unit,
-        } as any,
-      })
-      return progress
-    })
-  }
-
-  /** List recent progress for a project (optionally by building/elevation). */
-  async listProgress(
-    user: AuthUser,
-    projectId: number,
-    opts: { buildingId?: number; elevationId?: number } = {},
-  ) {
-    await this.assertProjectManage(user, projectId)
-    return this.prisma.elevationProgress.findMany({
-      where: {
-        projectId,
-        buildingId: opts.buildingId ?? undefined,
-        elevationId: opts.elevationId ?? undefined,
-      },
-      orderBy: { id: 'desc' },
-      take: 50,
-      include: { items: true },
-    })
-  }
-
-  /** List reports; subs see only their own reports in the project. */
-  async listReports(
-    user: AuthUser,
-    projectId: number,
-    opts: { buildingId?: number; elevationId?: number } = {},
-  ) {
-    // Subs can read their own; FM/admin/members can read project-wide
-    let where: any = {
-      projectId,
-      buildingId: opts.buildingId ?? undefined,
-      elevationId: opts.elevationId ?? undefined,
-    }
-    try {
-      await this.assertProjectManage(user, projectId)
-    } catch {
-      // Not a manager/member → restrict to own submissions
-      where.submittedBy = user.id
-      // also ensure user is assigned if filtering by building
-      if (opts.buildingId) {
-        const assigned = await this.prisma.buildingAssignment.findFirst({
-          where: { buildingId: opts.buildingId, subcontractorId: user.id },
-        })
-        if (!assigned) throw new ForbiddenException()
-      }
-    }
-    return this.prisma.elevationProgress.findMany({
-      where,
-      orderBy: { id: 'desc' },
-      take: 50,
-      include: { items: true },
-    })
-  }
-
-  /** Delete a progress record (admin/FM). */
-  async deleteProgress(user: AuthUser, progressId: number) {
-    const p = await this.prisma.elevationProgress.findUnique({ where: { id: progressId } })
-    if (!p) throw new NotFoundException('Progress not found')
-    await this.assertProjectManage(user, p.projectId)
-    await this.prisma.elevationProgressItem.deleteMany({ where: { progressId } })
-    await this.prisma.elevationProgress.delete({ where: { id: progressId } })
-    return { success: true }
-  }
-
-  // Approvals (FM/Admin)
-
-  /** Review queue: pending reports for the project (filterable). */
-  async reviewQueue(
-    user: AuthUser,
-    projectId: number,
-    opts: { buildingId?: number; elevationId?: number; status?: string },
-  ) {
-    await this.assertProjectManage(user, projectId)
-    const where: any = {
-      projectId,
-      buildingId: opts.buildingId ?? undefined,
-      elevationId: opts.elevationId ?? undefined,
-      status: opts.status ?? 'pending',
-    }
-    return this.prisma.elevationProgress.findMany({
-      where,
-      orderBy: { id: 'desc' },
-      include: { items: true },
-    })
-  }
-
-  /** Approve a report. */
-  async approveReport(user: AuthUser, reportId: number, reviewNotes: string | null) {
-    const report = await this.prisma.elevationProgress.findUnique({ where: { id: reportId } })
-    if (!report) throw new NotFoundException('Report not found')
-    await this.assertProjectManage(user, report.projectId)
-    return this.prisma.elevationProgress.update({
-      where: { id: reportId },
-      data: {
-        status: 'approved',
-        reviewedBy: user.id,
-        reviewedAt: new Date(),
-        reviewNotes,
-      },
-    })
-  }
-
-  /** Request changes on a report. */
-  async requestChangesReport(user: AuthUser, reportId: number, reviewNotes: string) {
-    const report = await this.prisma.elevationProgress.findUnique({ where: { id: reportId } })
-    if (!report) throw new NotFoundException('Report not found')
-    await this.assertProjectManage(user, report.projectId)
-    return this.prisma.elevationProgress.update({
-      where: { id: reportId },
-      data: {
-        status: 'revision_requested',
-        reviewedBy: user.id,
-        reviewedAt: new Date(),
-        reviewNotes,
-      },
-    })
-  }
-
+  // ------------------------
   // Thumbnails
+  // ------------------------
 
   async setProjectThumbnail(user: AuthUser, projectId: number, file: Express.Multer.File) {
     await this.assertProjectManage(user, projectId)
@@ -660,44 +435,6 @@ export class ProjectsService {
     return { success: true }
   }
 
-  async setElevationThumbnail(user: AuthUser, elevationId: number, file: Express.Multer.File) {
-    const elevation = await this.prisma.elevation.findUnique({ where: { id: elevationId } })
-    if (!elevation) throw new NotFoundException('Elevation not found')
-    const b = await this.prisma.building.findUnique({ where: { id: elevation.buildingId } })
-    if (!b) throw new NotFoundException('Building not found')
-    await this.assertProjectManage(user, b.projectId)
-
-    // Remove existing polymorphic elevation thumbnail if any
-    const existing = await this.prisma.file.findFirst({
-      where: { deletedAt: null, type: 'elevation_thumbnail', fileableId: BigInt(elevationId) },
-    })
-    if (existing) {
-      await this.files.removeThumbnailPairById(existing.id, { sub: user.id, role: user.roles?.[0] })
-    }
-
-    const { thumbnail, thumbnailUrl } = await this.files.createWithThumbnail({
-      ownerId: user.id,
-      file,
-      type: 'elevation_thumbnail',
-      fileableId: BigInt(elevationId),
-    })
-    return { elevation, thumbnailUrl }
-  }
-
-  async removeElevationThumbnail(user: AuthUser, elevationId: number) {
-    const elevation = await this.prisma.elevation.findUnique({ where: { id: elevationId } })
-    if (!elevation) throw new NotFoundException('Elevation not found')
-    const b = await this.prisma.building.findUnique({ where: { id: elevation.buildingId } })
-    if (!b) throw new NotFoundException('Building not found')
-    await this.assertProjectManage(user, b.projectId)
-
-    const existing = await this.prisma.file.findFirst({
-      where: { deletedAt: null, type: 'elevation_thumbnail', fileableId: BigInt(elevationId) },
-    })
-    if (existing) {
-      await this.files.removeThumbnailPairById(existing.id, { sub: user.id, role: user.roles?.[0] })
-    }
-    return { success: true }
-  }
+  // Elevation thumbnails - MOVED to ElevationsService
 }
 

@@ -1,23 +1,15 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common'
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../../prisma/prisma.service'
-import type { AuthUser } from '../projects.service'
+import { AuthUser } from '../projects.service'
 
-/**
- * Service: Assignments
- *
- * Encapsulates building ↔ subcontractor assignments.
- * Logic moved from ProjectsService to keep the main service focused on project-level concerns.
- */
 @Injectable()
 export class AssignmentsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Check if user has 'admin' role. */
   private isAdmin(user: AuthUser) {
     return user.roles?.includes('admin')
   }
 
-  /** Internal: allow admin, project owner, or project member to manage project resources. */
   private async assertProjectManage(user: AuthUser, projectId: number) {
     if (this.isAdmin(user)) return
     const project = await this.prisma.project.findFirst({ where: { id: projectId, deletedAt: null } })

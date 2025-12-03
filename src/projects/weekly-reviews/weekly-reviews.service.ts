@@ -1,25 +1,19 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common'
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../../prisma/prisma.service'
 import { FilesService } from '../../common/files/files.service'
-import type { AuthUser } from '../projects.service'
+import { AuthUser } from '../projects.service'
 
-/**
- * Service: WeeklyReviews
- *
- * Encapsulates weekly review operations for elevations.
- * Logic was moved from ProjectsService to keep the main service focused on
- * project-level concerns.
- */
 @Injectable()
 export class WeeklyReviewsService {
-  constructor(private readonly prisma: PrismaService, private readonly files: FilesService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly files: FilesService,
+  ) {}
 
-  /** Check if user has 'admin' role. */
   private isAdmin(user: AuthUser) {
     return user.roles?.includes('admin')
   }
 
-  /** Internal: allow admin, project owner, or project member to manage project resources. */
   private async assertProjectManage(user: AuthUser, projectId: number) {
     if (this.isAdmin(user)) return
     const project = await this.prisma.project.findFirst({ where: { id: projectId, deletedAt: null } })
