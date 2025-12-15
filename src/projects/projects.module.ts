@@ -24,6 +24,12 @@ import { ReportsController } from './reports/reports.controller'
 import { WeeklyReviewsService } from './weekly-reviews/weekly-reviews.service'
 import { WeeklyReviewsController } from './weekly-reviews/weekly-reviews.controller'
 
+import { ProposalService } from './proposal/proposal.service'
+import { ProposalController } from './proposal/proposal.controller'
+
+import { ProjectFilesService } from './files/project-files.service'
+import { ProjectFilesController } from './files/project-files.controller'
+
 @Module({
   imports: [PrismaModule, forwardRef(() => AuthModule), FilesModule],
   providers: [
@@ -34,6 +40,8 @@ import { WeeklyReviewsController } from './weekly-reviews/weekly-reviews.control
     ProgressService,
     ReportsService,
     WeeklyReviewsService,
+    ProposalService,
+    ProjectFilesService,
   ],
   controllers: [
     ProjectsController,
@@ -43,6 +51,8 @@ import { WeeklyReviewsController } from './weekly-reviews/weekly-reviews.control
     ProgressController,
     ReportsController,
     WeeklyReviewsController,
+    ProposalController,
+    ProjectFilesController,
   ],
 })
 export class ProjectsModule {}

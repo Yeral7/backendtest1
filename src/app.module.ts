@@ -7,6 +7,10 @@ import { UsersModule } from './users/users.module';
 import { FilesModule } from './common/files/files.module';
 import { ProjectsModule } from './projects/projects.module';
 import { MaterialsModule } from './materials/materials.module';
+import { NotesModule } from './notes/notes.module';
+import { ReferenceDataModule } from './reference-data/reference-data.module';
+import { BuildersModule } from './builders/builders.module';
+import { EquipmentModule } from './equipment/equipment.module';
 
 @Module({
   imports: [
@@ -16,6 +20,10 @@ import { MaterialsModule } from './materials/materials.module';
     FilesModule,
     ProjectsModule,
     MaterialsModule,
+    NotesModule,
+    ReferenceDataModule,
+    BuildersModule,
+    EquipmentModule,
   ],
   controllers: [AppController],
   providers: [AppService],

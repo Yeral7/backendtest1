@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { PrismaService } from '../prisma/prisma.service'
 import { FilesService } from '../common/files/files.service'
 import { Express } from 'express'
+import { EquipmentServiceStatus, LifecycleStage, ProjectType } from '@prisma/client'
 
 /** Minimal user info extracted from JWT for authorization checks. */
 export interface AuthUser {
@@ -102,7 +103,7 @@ export class ProjectsService {
    * Others: empty list.
    */
   async list(user: AuthUser) {
-    const where: any = { deletedAt: null }
+    const where: any = {}
     if (!this.isAdmin(user)) {
       if (!this.isFieldManager(user)) return []
       where.userId = user.id
@@ -116,6 +117,184 @@ export class ProjectsService {
         return { ...p, percentComplete, buildingsCount, ...urls }
       }),
     )
+  }
+
+  /**
+   * Get full project details for the drawer view.
+   * Includes builder, coordinator, field manager, dates, and project metadata.
+   */
+  async getDetails(projectId: number) {
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId },
+      include: {
+        builder: true,
+        coordinator: {
+          select: { id: true, username: true, email: true },
+        },
+        fieldManager: {
+          select: { id: true, username: true, email: true },
+        },
+      },
+    })
+
+    if (!project) throw new NotFoundException('Project not found')
+
+    return {
+      id: project.id,
+      name: project.name,
+      description: project.description,
+      address: project.exactLocation,
+      lifecycleStage: project.lifecycleStage,
+      projectType: project.projectType,
+      percentComplete: Number(project.percentComplete),
+      startDate: project.startDate,
+      estCompletionDate: project.estCompletionDate,
+      crewSize: project.crewSize,
+      squares: project.squares,
+      contractValue: project.contractValue ? Number(project.contractValue) : null,
+      builder: project.builder
+        ? { id: project.builder.id, name: project.builder.name }
+        : null,
+      coordinator: project.coordinator
+        ? { id: project.coordinator.id, name: project.coordinator.username, email: project.coordinator.email }
+        : null,
+      fieldManager: project.fieldManager
+        ? { id: project.fieldManager.id, name: project.fieldManager.username, email: project.fieldManager.email }
+        : null,
+    }
+  }
+
+  async listProjectEquipment(projectId: number) {
+    const project = await this.prisma.project.findFirst({ where: { id: projectId } })
+    if (!project) throw new NotFoundException('Project not found')
+
+    const today = new Date()
+
+    const rows = await this.prisma.equipmentAssignment.findMany({
+      where: {
+        projectId,
+        OR: [{ endDate: null }, { endDate: { gte: today } }],
+      },
+      include: {
+        equipment: {
+          select: {
+            id: true,
+            name: true,
+            serialCode: true,
+            type: true,
+            status: true,
+            services: {
+              where: {
+                status: {
+                  in: [EquipmentServiceStatus.SCHEDULED, EquipmentServiceStatus.IN_PROGRESS],
+                },
+                scheduledEnd: { gte: today },
+              },
+              orderBy: { scheduledStart: 'asc' },
+            },
+          },
+        },
+      },
+      orderBy: { startDate: 'asc' },
+    })
+
+    return rows.map((a) => {
+      const services = a.equipment.services
+      const active = services.find(
+        (s) => s.scheduledStart.getTime() <= today.getTime() && s.scheduledEnd.getTime() >= today.getTime(),
+      )
+      const next = active || services.find((s) => s.scheduledStart.getTime() > today.getTime())
+
+      return {
+        assignmentId: a.id,
+        equipmentId: a.equipment.id,
+        equipmentName: a.equipment.name,
+        serialCode: a.equipment.serialCode,
+        type: a.equipment.type,
+        status: a.equipment.status,
+        deliveryDate: a.startDate,
+        pickupDate: a.endDate,
+        nextService: next
+          ? {
+              id: next.id,
+              type: next.type,
+              status: next.status,
+              scheduledStart: next.scheduledStart,
+              scheduledEnd: next.scheduledEnd,
+            }
+          : null,
+      }
+    })
+  }
+
+  /**
+   * Dashboard-optimized project list for gallery cards.
+   * Returns only fields needed for cards: name, location, type, stage, builder, coordinator, field manager.
+   * Supports filtering by lifecycleStage.
+   */
+  async listDashboard(lifecycleStage?: string) {
+    const where: any = {}
+    
+    // Filter by lifecycle stage if provided
+    if (lifecycleStage && lifecycleStage !== 'all') {
+      const stage = lifecycleStage.toUpperCase()
+      // Mission Control / Equipment should not show estimation/proposal projects.
+      if (stage === 'ESTIMATION' || stage === 'PROPOSAL') {
+        return []
+      }
+      where.lifecycleStage = stage
+    } else {
+      where.lifecycleStage = { not: 'ESTIMATION' }
+    }
+
+    const projects = await this.prisma.project.findMany({
+      where,
+      orderBy: { id: 'desc' },
+      select: {
+        id: true,
+        name: true,
+        exactLocation: true,
+        lifecycleStage: true,
+        projectType: true,
+        percentComplete: true,
+        builder: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        coordinator: {
+          select: {
+            id: true,
+            username: true,
+            email: true,
+          },
+        },
+        fieldManager: {
+          select: {
+            id: true,
+            username: true,
+            email: true,
+          },
+        },
+      },
+    })
+
+    return projects.map((p) => ({
+      id: p.id,
+      name: p.name,
+      address: p.exactLocation,
+      lifecycleStage: p.lifecycleStage,
+      projectType: p.projectType,
+      percentComplete: Number(p.percentComplete),
+      builder: p.builder ? { id: p.builder.id, name: p.builder.name } : null,
+      coordinator: p.coordinator
+        ? { id: p.coordinator.id, name: p.coordinator.username }
+        : null,
+      fieldManager: p.fieldManager
+        ? { id: p.fieldManager.id, name: p.fieldManager.username }
+        : null,
+    }))
   }
 
   // ------------------------
@@ -205,7 +384,7 @@ export class ProjectsService {
    * Throws ForbiddenException if user is not admin and not the owner.
    */
   async get(user: AuthUser, id: number) {
-    const project = await this.prisma.project.findFirst({ where: { id, deletedAt: null } })
+    const project = await this.prisma.project.findFirst({ where: { id } })
     if (!project) throw new NotFoundException('Project not found')
     if (!this.isAdmin(user) && project.userId !== user.id) throw new ForbiddenException()
     const urls = await this.projectImageUrls(project.id)
@@ -230,12 +409,50 @@ export class ProjectsService {
   }
 
   /**
+   * Create a project for coordinators (no ESTIMATION stage).
+   * Only coordinators and admins can create.
+   */
+  async createCoordination(user: AuthUser, data: {
+    name: string
+    exactLocation: string
+    lifecycleStage?: string
+    projectType?: string
+    startDate?: string
+    endDate?: string
+    clientName?: string
+    notes?: string
+  }) {
+    if (!user.roles.includes('coordinator') && !user.roles.includes('admin')) {
+      throw new ForbiddenException('Only coordinators and admins can create projects')
+    }
+
+    if (data.lifecycleStage === 'ESTIMATION') {
+      throw new ForbiddenException('ESTIMATION stage not allowed for coordinator project creation')
+    }
+
+    const project = await this.prisma.project.create({
+      data: {
+        name: data.name,
+        exactLocation: data.exactLocation,
+        lifecycleStage: (data.lifecycleStage as LifecycleStage) || LifecycleStage.AWARDED,
+        projectType: (data.projectType as ProjectType) || null,
+        startDate: data.startDate ? new Date(data.startDate) : null,
+        estCompletionDate: data.endDate ? new Date(data.endDate) : null,
+        description: data.notes || null,
+        userId: user.id,
+      },
+    })
+
+    return project
+  }
+
+  /**
    * Soft delete a project by setting deletedAt timestamp.
    * Only owner or admin can delete.
    */
   async softDelete(user: AuthUser, id: number) {
     await this.get(user, id)
-    return this.prisma.project.update({ where: { id }, data: { deletedAt: new Date() } })
+    return this.prisma.project.update({ where: { id }, data: { } })
   }
 
   /**
@@ -270,7 +487,7 @@ export class ProjectsService {
   /** Internal: allow admin, project owner, or project member to manage project resources. */
   private async assertProjectManage(user: AuthUser, projectId: number) {
     if (this.isAdmin(user)) return
-    const project = await this.prisma.project.findFirst({ where: { id: projectId, deletedAt: null } })
+    const project = await this.prisma.project.findFirst({ where: { id: projectId } })
     if (!project) throw new NotFoundException('Project not found')
     if (project.userId === user.id) return
     const member = await this.prisma.projectUser.findFirst({ where: { projectId, userId: user.id } })

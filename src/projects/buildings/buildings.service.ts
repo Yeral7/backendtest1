@@ -12,7 +12,7 @@ export class BuildingsService {
 
   private async assertProjectManage(user: AuthUser, projectId: number) {
     if (this.isAdmin(user)) return
-    const project = await this.prisma.project.findFirst({ where: { id: projectId, deletedAt: null } })
+    const project = await this.prisma.project.findFirst({ where: { id: projectId } })
     if (!project) throw new NotFoundException('Project not found')
     if (project.userId === user.id) return
     const member = await this.prisma.projectUser.findFirst({ where: { projectId, userId: user.id } })

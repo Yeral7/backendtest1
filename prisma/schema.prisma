@@ -8,22 +8,124 @@ datasource db {
   directUrl = env("DIRECT_DATABASE_URL")
 }
 
+// --------------------------------------
+// COORDINATION ENUMS
+// --------------------------------------
+
+enum LifecycleStage {
+  ESTIMATION @map("estimation") // Sales/Estimating Phase (Production DB default)
+  AWARDED    @map("awarded")    // "Just Awarded" - Waiting for Coordinator setup
+  ONGOING    @map("ongoing")    // Active Construction (Visible on Kanban)
+  COMPLETED  @map("completed")  // Archived
+  LOST       @map("lost")       // Failed Proposals
+}
+
+enum ProjectType {
+  PRIMED
+  COLORPLUS
+}
+
+enum EquipmentType {
+  TRUCK
+  MANLIFT
+  FORKLIFT
+  VAN
+}
+
+enum EquipmentStatus {
+  AVAILABLE
+  IN_SERVICE
+  MAINTENANCE
+}
+
+enum EquipmentServiceType {
+  ROUTINE
+  INSPECTION
+  REPAIR
+}
+
+enum EquipmentServiceStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELED
+}
+
+enum EquipmentRequestType {
+  ASSIGNMENT
+  MOVEMENT
+}
+
+enum EquipmentRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum OrderStatus {
+  ORDERED
+  SHIPPED
+  DELIVERED
+  PARTIAL
+}
+
+// NOTE: NoteType enum kept for backward compatibility
+// New notes should use noteTypeId referencing NoteTypeConfig
+enum NoteType {
+  GENERAL
+  ISSUE
+  SAFETY
+  DELAY
+}
+
+enum FileCategory {
+  FULL_MATERIAL_LIST
+  DRAWINGS_LINK
+  SUBMITTALS
+  SCOPE_OF_WORK_CONTRACT
+  JOB_SHEETS
+  CHANGE_ORDERS
+  SCO
+}
+
+// --------------------------------------
+// CORE MODELS
+// --------------------------------------
+
 model User {
   id                  Int                       @id @default(autoincrement())
-  email               String                    @unique
-  username            String
+  email               String?                   @unique
+  username            String                    @map("name")
   passwordHash        String                    @map("password_hash")
-  createdAt           DateTime                  @default(now()) @map("created_at")
-  updatedAt           DateTime                  @updatedAt @map("updated_at")
+  role                String?                   @default("viewer")
+  updatedAt           DateTime                  @default(now()) @updatedAt @map("updated_at")
+
   buildingAssignments BuildingAssignment[]      @relation("BuildingAssignmentSubcontractor")
   reviewedProgress    ElevationProgress[]       @relation("ElevationProgressReviewedBy")
   submittedProgress   ElevationProgress[]       @relation("ElevationProgressSubmittedBy")
   progressReviews     ElevationProgressReview[] @relation("ElevationProgressReviewDecidedBy")
   files               File[]
+  uploadedProjectFiles ProjectFile[]            @relation("ProjectFileUploader")
   projectMemberships  ProjectUser[]
   projectsCreated     Project[]                 @relation("ProjectCreatedBy")
   projectsOwned       Project[]                 @relation("ProjectOwner")
   roles               RoleUser[]
+  
+  projectsAsCoordinator    Project[] @relation("CoordinatorProjects")
+  projectsAsFieldManager   Project[] @relation("FieldManagerProjects")
+  projectsAsProjectManager Project[] @relation("ProjectManagerProjects")
+  projectsAsEstimator      Project[] @relation("EstimatorProjects")
+  projectsLostReasonBy     Project[] @relation("LostReasonByUser")
+  authoredNotes            ProjectNote[]
+
+  equipmentRequestsRequested EquipmentRequest[]  @relation("EquipmentRequestRequestedBy")
+  equipmentRequestsDecided   EquipmentRequest[]  @relation("EquipmentRequestDecidedBy")
+  equipmentMovementsCreated  EquipmentMovement[] @relation("EquipmentMovementCreatedBy")
+  
+  // Proposal Log relations
+  estimator                Estimator?
+  positions                UserPosition[]
 
   @@map("users")
 }
@@ -81,9 +183,7 @@ model ProductType {
 model ProductSpec {
   id              Int              @id @default(autoincrement())
   typeId          Int              @map("type_id")
-  /// Human label like '5/4x6x12', '4x10', '16x12'
   label           String
-  /// Base UOM for this spec: 'pieces' | 'lf' | 'sf' | 'each'
   uom             String
   pieceLengthIn   Int?             @map("piece_length_in")
   piecesPerLf     Decimal?         @map("pieces_per_lf") @db.Decimal(12, 3)
@@ -107,9 +207,7 @@ model ProductSpec {
 model ProductVariant {
   id       Int         @id @default(autoincrement())
   specId   Int         @map("spec_id")
-  /// e.g. Smooth, Vented, Staggered
   finish   String?
-  /// e.g. Arctic White
   color    String?
   label    String?
   spec     ProductSpec @relation(fields: [specId], references: [id], onDelete: Cascade)
@@ -122,7 +220,6 @@ model ProductVariant {
 
 model ProductUse {
   id       Int                  @id @default(autoincrement())
-  /// Role in the recipe: Frieze Board, Fascia, Batten Strip, Soffit, etc.
   name     String               @unique
   appLines ApplicationProduct[]
 
@@ -186,14 +283,63 @@ model ApplicationProduct {
 
 model Project {
   id                Int                  @id @default(autoincrement())
-  name              String
+  name              String               @map("project_name")
   description       String?
   percentComplete   Decimal              @default(0) @map("percent_complete") @db.Decimal(5, 2)
   createdBy         Int?                 @map("created_by")
   userId            Int?                 @map("user_id")
-  createdAt         DateTime             @default(now()) @map("created_at")
-  updatedAt         DateTime             @updatedAt @map("updated_at")
-  deletedAt         DateTime?            @map("deleted_at")
+  
+  // -- Coordination Fields --
+  exactLocation      String?          @map("exact_address")
+  lifecycleStage     LifecycleStage   @default(ESTIMATION) @map("lifecycle_stage")
+  projectType        ProjectType?     @map("project_type")
+  startDate          DateTime?        @map("planned_start_date")
+  estCompletionDate  DateTime?        @map("planned_end_date")
+  crewSize           Int?             @map("crew_size")
+  squares            Float?
+  contractValue      Decimal?         @map("contract_value") @db.Decimal(12, 2)
+  
+  // -- Proposal Log Fields (Production) --
+  dueDate            DateTime?        @map("due_date") @db.Date
+  submissionDate     DateTime?        @map("submission_date") @db.Date
+  followUpDate       DateTime?        @map("follow_up_date") @db.Date
+  priority           String?          // Legacy text priority
+  lostReason         String?          @map("lost_reason")
+  lostReasonByUserId Int?             @map("lost_reason_by_user_id")
+  referenceProjectId Int?             @map("reference_project_id")
+  
+  // -- Builder --
+  builderId          Int?             @map("builder_id")
+  builder            Builder?         @relation(fields: [builderId], references: [id])
+  
+  // -- Estimator (Proposal Log) --
+  estimatorId        Int?             @map("estimator_id")
+  estimator          Estimator?       @relation(fields: [estimatorId], references: [id])
+  estimatorUserId    Int?             @map("estimator_user_id")
+  estimatorUser      User?            @relation("EstimatorProjects", fields: [estimatorUserId], references: [id])
+  
+  // -- Status (Proposal Log) --
+  statusId           Int?             @map("status_id")
+  status             Status?          @relation(fields: [statusId], references: [id])
+  
+  // -- Location (Proposal Log) --
+  locationId         Int?             @map("location_id")
+  location           Location?        @relation(fields: [locationId], references: [id])
+  
+  // -- Priority (Proposal Log) --
+  priorityId         Int?             @map("priority_id")
+  priorityRef        Priority?        @relation(fields: [priorityId], references: [id])
+  
+  // -- Coordinator & Field Manager --
+  coordinatorId      Int?             @map("coordinator_id")
+  coordinator        User?            @relation("CoordinatorProjects", fields: [coordinatorId], references: [id])
+  fieldManagerId     Int?             @map("field_manager_id")
+  fieldManager       User?            @relation("FieldManagerProjects", fields: [fieldManagerId], references: [id])
+  projectManagerId   Int?             @map("project_manager_id")
+  projectManager     User?            @relation("ProjectManagerProjects", fields: [projectManagerId], references: [id])
+  lostReasonByUser   User?            @relation("LostReasonByUser", fields: [lostReasonByUserId], references: [id])
+  
+  // Existing relations
   buildings         Building[]
   elevationProgress ElevationProgress[]
   applications      ProjectApplication[]
@@ -201,7 +347,31 @@ model Project {
   members           ProjectUser[]
   createdByUser     User?                @relation("ProjectCreatedBy", fields: [createdBy], references: [id])
   ownerUser         User?                @relation("ProjectOwner", fields: [userId], references: [id])
+  
+  // Coordination relations
+  projectNotes           ProjectNote[]
+  orders                 Order[]
+  equipmentAssignments   EquipmentAssignment[]
+  projectFiles           ProjectFile[]
 
+  equipmentRequests           EquipmentRequest[]      @relation("EquipmentRequestProject")
+  equipmentRequestsFrom       EquipmentRequest[]      @relation("EquipmentRequestFromProject")
+  equipmentRequestsTo         EquipmentRequest[]      @relation("EquipmentRequestToProject")
+  equipmentMovementsFrom      EquipmentMovement[]     @relation("EquipmentMovementFromProject")
+  equipmentMovementsTo        EquipmentMovement[]     @relation("EquipmentMovementToProject")
+  
+  // Proposal Log relations
+  contacts               ProjectContact[]
+  drawings               ProjectDrawing[]
+
+  @@index([lifecycleStage])
+  @@index([builderId])
+  @@index([coordinatorId])
+  @@index([fieldManagerId])
+  @@index([statusId])
+  @@index([estimatorId])
+  @@index([locationId])
+  @@index([priorityId])
   @@map("projects")
 }
 
@@ -348,4 +518,402 @@ model ElevationProgressReview {
   @@unique([elevationId, weekStart], map: "elevation_progress_reviews_elevation_id_week_start_unique")
   @@index([decidedBy])
   @@map("elevation_progress_reviews")
+}
+
+// --------------------------------------
+// COORDINATION MODELS
+// --------------------------------------
+
+model Builder {
+  id        Int       @id @default(autoincrement())
+  name      String
+
+  projects  Project[]
+  contacts  BuilderContact[]
+
+  @@map("builders")
+}
+
+model BuilderContact {
+  id           Int       @id @default(autoincrement())
+  builderId    Int       @map("builder_id")
+  name         String
+  title        String?
+  phone        String?
+  email        String?
+  phoneNumbers Json?     @map("phone_numbers") // JSONB for multiple phones
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  builder      Builder   @relation(fields: [builderId], references: [id], onDelete: Cascade)
+  phones       ContactPhone[]
+
+  @@index([builderId])
+  @@map("builder_contacts")
+}
+
+model ContactPhone {
+  id          Int       @id @default(autoincrement())
+  contactId   Int       @map("contact_id")
+  phoneNumber String    @map("phone_number")
+  phoneType   String    @default("Mobile") @map("phone_type")
+  isPrimary   Boolean   @default(false) @map("is_primary")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  contact     BuilderContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@index([contactId])
+  @@map("contact_phones")
+}
+
+model ProjectFile {
+  id         Int          @id @default(autoincrement())
+  name       String
+  url        String
+  category   FileCategory
+  size       String?      // Display size e.g. "2.4 MB"
+  fileType   String?      // e.g. "pdf", "excel", "link"
+  
+  projectId  Int          @map("project_id")
+  project    Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  uploadedBy Int?         @map("uploaded_by")
+  uploader   User?        @relation("ProjectFileUploader", fields: [uploadedBy], references: [id])
+  
+  uploadedAt DateTime     @default(now()) @map("uploaded_at")
+  updatedAt  DateTime?    @updatedAt @map("updated_at")
+  deletedAt  DateTime?    @map("deleted_at")
+
+  @@index([projectId])
+  @@index([uploadedBy])
+  @@map("project_files")
+}
+
+model Equipment {
+  id          Int             @id @default(autoincrement())
+  name        String
+  serialCode  String?         @map("serial_code")
+  type        EquipmentType
+  status      EquipmentStatus @default(AVAILABLE)
+  
+  assignments EquipmentAssignment[]
+  services    EquipmentService[]
+  movements   EquipmentMovement[]
+  requests    EquipmentRequest[]
+  
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+
+  @@map("equipment")
+}
+
+model EquipmentAssignment {
+  id          Int       @id @default(autoincrement())
+  
+  projectId   Int       @map("project_id")
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  equipmentId Int       @map("equipment_id")
+  equipment   Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+
+  requests    EquipmentRequest[]
+  
+  startDate   DateTime  @map("start_date")
+  endDate     DateTime? @map("end_date")
+  
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([equipmentId, startDate])
+  @@index([projectId])
+  @@map("equipment_assignments")
+}
+
+model EquipmentRequest {
+  id            Int                   @id @default(autoincrement())
+  type          EquipmentRequestType  @default(ASSIGNMENT)
+  status        EquipmentRequestStatus @default(PENDING)
+
+  projectId     Int                   @map("project_id")
+  project       Project               @relation("EquipmentRequestProject", fields: [projectId], references: [id], onDelete: Cascade)
+
+  // For ASSIGNMENT requests
+  requestedType EquipmentType?        @map("requested_type")
+
+  // Equipment can be optional at request time, but required to approve
+  equipmentId   Int?                  @map("equipment_id")
+  equipment     Equipment?            @relation(fields: [equipmentId], references: [id])
+
+  startDate     DateTime              @map("start_date")
+  endDate       DateTime?             @map("end_date")
+
+  // For MOVEMENT requests
+  fromProjectId Int?                  @map("from_project_id")
+  fromProject   Project?              @relation("EquipmentRequestFromProject", fields: [fromProjectId], references: [id])
+  toProjectId   Int?                  @map("to_project_id")
+  toProject     Project?              @relation("EquipmentRequestToProject", fields: [toProjectId], references: [id])
+
+  notes         String?
+
+  requestedById Int                   @map("requested_by")
+  requestedBy   User                  @relation("EquipmentRequestRequestedBy", fields: [requestedById], references: [id])
+
+  decidedById   Int?                  @map("decided_by")
+  decidedBy     User?                 @relation("EquipmentRequestDecidedBy", fields: [decidedById], references: [id])
+  decidedAt     DateTime?             @map("decided_at")
+  decisionNote  String?               @map("decision_note")
+
+  assignmentId  Int?                  @map("assignment_id")
+  assignment    EquipmentAssignment?  @relation(fields: [assignmentId], references: [id])
+
+  movement      EquipmentMovement?
+
+  createdAt     DateTime              @default(now()) @map("created_at")
+  updatedAt     DateTime              @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([type])
+  @@index([projectId])
+  @@index([equipmentId])
+  @@map("equipment_requests")
+}
+
+model EquipmentMovement {
+  id            Int       @id @default(autoincrement())
+
+  equipmentId   Int       @map("equipment_id")
+  equipment     Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+
+  startDate     DateTime  @map("start_date")
+  notes         String?
+
+  fromProjectId Int?      @map("from_project_id")
+  fromProject   Project?  @relation("EquipmentMovementFromProject", fields: [fromProjectId], references: [id])
+
+  toProjectId   Int?      @map("to_project_id")
+  toProject     Project?  @relation("EquipmentMovementToProject", fields: [toProjectId], references: [id])
+
+  requestId     Int?      @unique @map("request_id")
+  request       EquipmentRequest? @relation(fields: [requestId], references: [id], onDelete: SetNull)
+
+  createdById   Int?      @map("created_by")
+  createdBy     User?     @relation("EquipmentMovementCreatedBy", fields: [createdById], references: [id])
+
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([equipmentId, startDate])
+  @@map("equipment_movements")
+}
+
+model EquipmentService {
+  id             Int                  @id @default(autoincrement())
+
+  equipmentId     Int                  @map("equipment_id")
+  equipment       Equipment            @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+
+  type            EquipmentServiceType
+  status          EquipmentServiceStatus @default(SCHEDULED)
+
+  scheduledStart  DateTime             @map("scheduled_start")
+  scheduledEnd    DateTime             @map("scheduled_end")
+
+  notes           String?
+
+  createdAt       DateTime             @default(now()) @map("created_at")
+  updatedAt       DateTime?            @updatedAt @map("updated_at")
+
+  @@index([equipmentId, scheduledStart])
+  @@map("equipment_services")
+}
+
+model Order {
+  id             Int         @id @default(autoincrement())
+  supplierName   String      @map("supplier_name")
+  trackingNumber String?     @map("tracking_number")
+  status         OrderStatus @default(ORDERED)
+  historyLog     Json?       @map("history_log")
+  
+  projectId      Int         @map("project_id")
+  project        Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+
+  @@index([projectId])
+  @@map("orders")
+}
+
+model ProjectNote {
+  id         Int       @id @default(autoincrement())
+  content    String
+  type       NoteType  @default(GENERAL) @map("note_type")
+  imageUrls  String[]  @map("image_urls")
+  
+  projectId  Int       @map("project_id")
+  project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  authorId   Int       @map("user_id")
+  author     User      @relation(fields: [authorId], references: [id])
+  
+  // Optional link to dynamic note type (for future flexibility)
+  noteTypeId Int?      @map("note_type_id")
+  noteType   NoteTypeConfig? @relation(fields: [noteTypeId], references: [id])
+  
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime? @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
+
+  @@index([projectId])
+  @@index([authorId])
+  @@index([noteTypeId])
+  @@map("project_notes")
+}
+
+// --------------------------------------
+// PROPOSAL LOG REFERENCE TABLES (Production)
+// --------------------------------------
+
+model Status {
+  id       Int       @id @default(autoincrement())
+  label    String
+
+  projects Project[]
+
+  @@map("statuses")
+}
+
+model Estimator {
+  id       Int       @id @default(autoincrement())
+  name     String
+  userId   Int?      @unique @map("user_id")
+  
+  user     User?     @relation(fields: [userId], references: [id])
+  projects Project[]
+
+  @@map("estimators")
+}
+
+model Location {
+  id       Int       @id @default(autoincrement())
+  name     String
+
+  projects Project[]
+
+  @@map("locations")
+}
+
+model Priority {
+  id           Int       @id @default(autoincrement())
+  name         String    @unique
+  displayOrder Int       @default(0) @map("display_order")
+  color        String?
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  projects     Project[]
+
+  @@map("priorities")
+}
+
+model ProjectContact {
+  id        Int       @id @default(autoincrement())
+  projectId Int?      @map("project_id")
+  name      String
+  title     String?
+  email     String?
+  phone     String?
+  createdAt DateTime? @map("created_at")
+  updatedAt DateTime? @map("updated_at")
+
+  project   Project?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("project_contacts")
+}
+
+model ProjectDrawing {
+  id        Int       @id @default(autoincrement())
+  projectId Int?      @map("project_id")
+  title     String?
+  url       String?
+  createdAt DateTime? @map("created_at")
+  updatedAt DateTime? @map("updated_at")
+
+  project   Project?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("project_drawings")
+}
+
+model Position {
+  id          Int            @id @default(autoincrement())
+  name        String         @unique
+  description String?
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @default(now()) @updatedAt @map("updated_at")
+
+  userPositions UserPosition[]
+
+  @@map("positions")
+}
+
+model UserPosition {
+  id         Int      @id @default(autoincrement())
+  userId     Int      @map("user_id")
+  positionId Int      @map("position_id")
+  isPrimary  Boolean  @default(true) @map("is_primary")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  position   Position @relation(fields: [positionId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([positionId])
+  @@map("user_positions")
+}
+
+model AuditLog {
+  id        Int       @id @default(autoincrement())
+  username  String
+  email     String
+  page      String
+  action    String
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@map("audit_log")
+}
+
+// --------------------------------------
+// NOTE CONFIGURATION (Dynamic Types & Categories)
+// --------------------------------------
+
+model NoteCategory {
+  id          Int              @id @default(autoincrement())
+  name        String           @unique
+  description String?
+  sortOrder   Int              @default(0) @map("sort_order")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  
+  noteTypes   NoteTypeConfig[]
+
+  @@map("note_categories")
+}
+
+model NoteTypeConfig {
+  id          Int           @id @default(autoincrement())
+  name        String        @unique
+  label       String        // Display label (e.g., "General", "Safety Issue")
+  color       String        // Tailwind color class (e.g., "slate", "rose", "amber")
+  sortOrder   Int           @default(0) @map("sort_order")
+  
+  categoryId  Int?          @map("category_id")
+  category    NoteCategory? @relation(fields: [categoryId], references: [id])
+  
+  createdAt   DateTime      @default(now()) @map("created_at")
+  
+  notes       ProjectNote[]
+
+  @@index([categoryId])
+  @@map("note_type_configs")
 }

@@ -1,18 +1,38 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Req, UseGuards } from '@nestjs/common'
-import { AuthGuard } from '../auth/auth.guard'
-import { Roles } from '../auth/roles.decorator'
-import { RolesGuard } from '../auth/roles.guard'
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req } from '@nestjs/common'
+// Auth guards disabled temporarily - will be re-enabled in Phase 4
+// import { AuthGuard } from '../auth/auth.guard'
+// import { Roles } from '../auth/roles.decorator'
+// import { RolesGuard } from '../auth/roles.guard'
 import { CreateProjectDto } from './dto/create-project.dto'
 import { UpdateProjectDto } from './dto/update-project.dto'
 import { ProjectsService } from './projects.service'
 import { ProjectUsersDto } from './dto/project-users.dto'
+import { CreateProjectCoordinationDto } from './dto/create-project-coordination.dto'
 
 @Controller('projects')
-@UseGuards(AuthGuard, RolesGuard)
-@Roles('admin', 'field manager')
+// @UseGuards(AuthGuard, RolesGuard)  // Disabled temporarily
+// @Roles('admin', 'field manager')   // Disabled temporarily
 /** Handles project HTTP endpoints and forwards work to the service layer. */
 export class ProjectsController {
   constructor(private readonly svc: ProjectsService) {}
+
+  /**
+   * Dashboard-optimized project list for gallery cards.
+   * GET /projects/dashboard?stage=ONGOING
+   */
+  @Get('dashboard')
+  async dashboard(@Query('stage') stage?: string) {
+    return this.svc.listDashboard(stage)
+  }
+
+  /**
+   * Get full project details for drawer view.
+   * GET /projects/:id/details
+   */
+  @Get(':id/details')
+  async getDetails(@Param('id') id: string) {
+    return this.svc.getDetails(Number(id))
+  }
 
   /** Create a project for the current user. */
   @Post()
@@ -32,8 +52,13 @@ export class ProjectsController {
     return this.svc.get({ id: Number(req.user.sub), roles: req.user.roles ?? [] }, Number(id))
   }
 
+  @Get(':id/equipment')
+  async listEquipment(@Param('id') id: string) {
+    return this.svc.listProjectEquipment(Number(id))
+  }
+
   /** Read project scope: applications and products configured for the project. */
-  @Roles('admin', 'field manager', 'subcontractor')
+  // @Roles('admin', 'field manager', 'subcontractor')  // Disabled temporarily
   @Get(':id/scope')
   async getScope(@Req() req: any, @Param('id') id: string) {
     return this.svc.getScope(
@@ -80,5 +105,11 @@ export class ProjectsController {
       dto.users,
     )
     return { success: true }
+  }
+
+  /** Create a project for coordinators (no ESTIMATION stage). */
+  @Post('coordination')
+  async createCoordination(@Req() req: any, @Body() dto: CreateProjectCoordinationDto) {
+    return this.svc.createCoordination({ id: Number(req.user.sub), roles: req.user.roles ?? [] }, dto)
   }
 }

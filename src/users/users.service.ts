@@ -4,9 +4,8 @@ import * as bcrypt from 'bcrypt';
 
 export type SafeUser = {
   id: number;
-  email: string;
+  email: string | null;
   username: string;
-  createdAt: Date;
   updatedAt: Date;
 };
 
@@ -21,7 +20,7 @@ export class UsersService {
     try {
       const user = await this.prisma.user.create({
         data: { email, username, passwordHash },
-        select: { id: true, email: true, username: true, createdAt: true, updatedAt: true },
+        select: { id: true, email: true, username: true, updatedAt: true },
       });
       return user as SafeUser;
     } catch (e: any) {
@@ -35,7 +34,7 @@ export class UsersService {
   async findAll(): Promise<SafeUser[]> {
     return (await this.prisma.user.findMany({
       orderBy: { id: 'asc' },
-      select: { id: true, email: true, username: true, createdAt: true, updatedAt: true },
+      select: { id: true, email: true, username: true, updatedAt: true },
     })) as SafeUser[];
   }
 
@@ -51,7 +50,7 @@ export class UsersService {
   async findOne(id: number): Promise<SafeUser | null> {
     return (await this.prisma.user.findUnique({
       where: { id },
-      select: { id: true, email: true, username: true, createdAt: true, updatedAt: true },
+      select: { id: true, email: true, username: true, updatedAt: true },
     })) as SafeUser | null;
   }
 
@@ -64,7 +63,7 @@ export class UsersService {
   > {
     const user = await this.prisma.user.findUnique({
       where: { email },
-      select: { id: true, email: true, username: true, createdAt: true, updatedAt: true, passwordHash: true },
+      select: { id: true, email: true, username: true, updatedAt: true, passwordHash: true },
     });
     return user as any;
   }
@@ -82,7 +81,7 @@ export class UsersService {
       const user = await this.prisma.user.update({
         where: { id },
         data: updateData,
-        select: { id: true, email: true, username: true, createdAt: true, updatedAt: true },
+        select: { id: true, email: true, username: true, updatedAt: true },
       });
       return user as SafeUser;
     } catch (e: any) {
@@ -96,7 +95,7 @@ export class UsersService {
   async remove(id: number): Promise<SafeUser> {
     const user = await this.prisma.user.delete({
       where: { id },
-      select: { id: true, email: true, username: true, createdAt: true, updatedAt: true },
+      select: { id: true, email: true, username: true, updatedAt: true },
     });
     return user as SafeUser;
   }

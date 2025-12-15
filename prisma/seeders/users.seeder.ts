@@ -42,7 +42,23 @@ export const seedUsers = async (prisma: PrismaClient) => {
     create: { email: 'viewer@example.com', username: 'viewer', passwordHash },
   })
 
+  // Eduardo - Coordinator
+  const eduardo = await prisma.user.upsert({
+    where: { email: 'eduardo@example.com' },
+    update: {},
+    create: { email: 'eduardo@example.com', username: 'Eduardo', passwordHash },
+  })
+
+  // Bryan - Field Manager
+  const bryan = await prisma.user.upsert({
+    where: { email: 'bryan@example.com' },
+    update: {},
+    create: { email: 'bryan@example.com', username: 'Bryan V', passwordHash },
+  })
+
   // Link roles
+  const coordinatorRole = await prisma.role.findUnique({ where: { name: 'coordinator' } })
+
   await prisma.roleUser.upsert({
     where: { roleId_userId: { roleId: adminRole.id, userId: cecilia.id } },
     update: {},
@@ -52,6 +68,22 @@ export const seedUsers = async (prisma: PrismaClient) => {
     where: { roleId_userId: { roleId: fieldManagerRole.id, userId: cecilia.id } },
     update: {},
     create: { roleId: fieldManagerRole.id, userId: cecilia.id },
+  })
+
+  // Eduardo as Coordinator
+  if (coordinatorRole) {
+    await prisma.roleUser.upsert({
+      where: { roleId_userId: { roleId: coordinatorRole.id, userId: eduardo.id } },
+      update: {},
+      create: { roleId: coordinatorRole.id, userId: eduardo.id },
+    })
+  }
+
+  // Bryan as Field Manager
+  await prisma.roleUser.upsert({
+    where: { roleId_userId: { roleId: fieldManagerRole.id, userId: bryan.id } },
+    update: {},
+    create: { roleId: fieldManagerRole.id, userId: bryan.id },
   })
 
   await prisma.roleUser.upsert({

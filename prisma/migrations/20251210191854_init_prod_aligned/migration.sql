@@ -1,11 +1,33 @@
+-- CreateEnum
+CREATE TYPE "public"."LifecycleStage" AS ENUM ('estimation', 'awarded', 'ongoing', 'completed', 'lost');
+
+-- CreateEnum
+CREATE TYPE "public"."ProjectType" AS ENUM ('PRIMED', 'COLORPLUS');
+
+-- CreateEnum
+CREATE TYPE "public"."EquipmentType" AS ENUM ('TRUCK', 'MANLIFT', 'FORKLIFT', 'VAN');
+
+-- CreateEnum
+CREATE TYPE "public"."EquipmentStatus" AS ENUM ('AVAILABLE', 'IN_SERVICE', 'MAINTENANCE');
+
+-- CreateEnum
+CREATE TYPE "public"."OrderStatus" AS ENUM ('ORDERED', 'SHIPPED', 'DELIVERED', 'PARTIAL');
+
+-- CreateEnum
+CREATE TYPE "public"."NoteType" AS ENUM ('GENERAL', 'ISSUE', 'SAFETY', 'DELAY');
+
+-- CreateEnum
+CREATE TYPE "public"."FileCategory" AS ENUM ('FULL_MATERIAL_LIST', 'DRAWINGS_LINK', 'SUBMITTALS', 'SCOPE_OF_WORK_CONTRACT', 'JOB_SHEETS', 'CHANGE_ORDERS', 'SCO');
+
 -- CreateTable
 CREATE TABLE "public"."users" (
     "id" SERIAL NOT NULL,
     "email" TEXT NOT NULL,
-    "username" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
     "password_hash" TEXT NOT NULL,
+    "role" TEXT DEFAULT 'viewer',
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
+    "updated_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "users_pkey" PRIMARY KEY ("id")
 );
@@ -136,7 +158,7 @@ CREATE TABLE "public"."application_product" (
 -- CreateTable
 CREATE TABLE "public"."projects" (
     "id" SERIAL NOT NULL,
-    "name" TEXT NOT NULL,
+    "project_name" TEXT NOT NULL,
     "description" TEXT,
     "percent_complete" DECIMAL(5,2) NOT NULL DEFAULT 0,
     "created_by" INTEGER,
@@ -144,6 +166,17 @@ CREATE TABLE "public"."projects" (
     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP(3) NOT NULL,
     "deleted_at" TIMESTAMP(3),
+    "exact_address" TEXT,
+    "lifecycle_stage" "public"."LifecycleStage" NOT NULL DEFAULT 'estimation',
+    "project_type" "public"."ProjectType",
+    "planned_start_date" TIMESTAMP(3),
+    "planned_end_date" TIMESTAMP(3),
+    "crew_size" INTEGER,
+    "squares" DOUBLE PRECISION,
+    "contract_value" DECIMAL(12,2),
+    "builder_id" INTEGER,
+    "coordinator_id" INTEGER,
+    "field_manager_id" INTEGER,
 
     CONSTRAINT "projects_pkey" PRIMARY KEY ("id")
 );
@@ -255,6 +288,113 @@ CREATE TABLE "public"."elevation_progress_reviews" (
     CONSTRAINT "elevation_progress_reviews_pkey" PRIMARY KEY ("id")
 );
 
+-- CreateTable
+CREATE TABLE "public"."builders" (
+    "id" SERIAL NOT NULL,
+    "name" TEXT NOT NULL,
+    "contacts" JSONB,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "builders_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "public"."project_files" (
+    "id" SERIAL NOT NULL,
+    "name" TEXT NOT NULL,
+    "url" TEXT NOT NULL,
+    "category" "public"."FileCategory" NOT NULL,
+    "size" TEXT,
+    "fileType" TEXT,
+    "project_id" INTEGER NOT NULL,
+    "uploaded_by" INTEGER,
+    "uploaded_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3),
+    "deleted_at" TIMESTAMP(3),
+
+    CONSTRAINT "project_files_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "public"."equipment" (
+    "id" SERIAL NOT NULL,
+    "name" TEXT NOT NULL,
+    "serial_code" TEXT,
+    "type" "public"."EquipmentType" NOT NULL,
+    "status" "public"."EquipmentStatus" NOT NULL DEFAULT 'AVAILABLE',
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "equipment_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "public"."equipment_assignments" (
+    "id" SERIAL NOT NULL,
+    "project_id" INTEGER NOT NULL,
+    "equipment_id" INTEGER NOT NULL,
+    "start_date" TIMESTAMP(3) NOT NULL,
+    "end_date" TIMESTAMP(3),
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "equipment_assignments_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "public"."orders" (
+    "id" SERIAL NOT NULL,
+    "supplier_name" TEXT NOT NULL,
+    "tracking_number" TEXT,
+    "status" "public"."OrderStatus" NOT NULL DEFAULT 'ORDERED',
+    "history_log" JSONB,
+    "project_id" INTEGER NOT NULL,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "orders_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "public"."project_notes" (
+    "id" SERIAL NOT NULL,
+    "content" TEXT NOT NULL,
+    "type" "public"."NoteType" NOT NULL DEFAULT 'GENERAL',
+    "image_urls" TEXT[],
+    "project_id" INTEGER NOT NULL,
+    "author_id" INTEGER NOT NULL,
+    "note_type_id" INTEGER,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMP(3),
+    "deleted_at" TIMESTAMP(3),
+
+    CONSTRAINT "project_notes_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "public"."note_categories" (
+    "id" SERIAL NOT NULL,
+    "name" TEXT NOT NULL,
+    "description" TEXT,
+    "sort_order" INTEGER NOT NULL DEFAULT 0,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "note_categories_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "public"."note_type_configs" (
+    "id" SERIAL NOT NULL,
+    "name" TEXT NOT NULL,
+    "label" TEXT NOT NULL,
+    "color" TEXT NOT NULL,
+    "sort_order" INTEGER NOT NULL DEFAULT 0,
+    "category_id" INTEGER,
+    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "note_type_configs_pkey" PRIMARY KEY ("id")
+);
+
 -- CreateIndex
 CREATE UNIQUE INDEX "users_email_key" ON "public"."users"("email");
 
@@ -305,6 +445,18 @@ CREATE INDEX "application_product_product_id_idx" ON "public"."application_produ
 
 -- CreateIndex
 CREATE UNIQUE INDEX "application_product_app_use_unique" ON "public"."application_product"("application_id", "product_use_id");
+
+-- CreateIndex
+CREATE INDEX "projects_lifecycle_stage_idx" ON "public"."projects"("lifecycle_stage");
+
+-- CreateIndex
+CREATE INDEX "projects_builder_id_idx" ON "public"."projects"("builder_id");
+
+-- CreateIndex
+CREATE INDEX "projects_coordinator_id_idx" ON "public"."projects"("coordinator_id");
+
+-- CreateIndex
+CREATE INDEX "projects_field_manager_id_idx" ON "public"."projects"("field_manager_id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "project_users_project_id_user_id_unique" ON "public"."project_users"("project_id", "user_id");
@@ -360,6 +512,39 @@ CREATE INDEX "elevation_progress_reviews_decided_by_idx" ON "public"."elevation_
 -- CreateIndex
 CREATE UNIQUE INDEX "elevation_progress_reviews_elevation_id_week_start_unique" ON "public"."elevation_progress_reviews"("elevation_id", "week_start");
 
+-- CreateIndex
+CREATE INDEX "project_files_project_id_idx" ON "public"."project_files"("project_id");
+
+-- CreateIndex
+CREATE INDEX "project_files_uploaded_by_idx" ON "public"."project_files"("uploaded_by");
+
+-- CreateIndex
+CREATE INDEX "equipment_assignments_equipment_id_start_date_idx" ON "public"."equipment_assignments"("equipment_id", "start_date");
+
+-- CreateIndex
+CREATE INDEX "equipment_assignments_project_id_idx" ON "public"."equipment_assignments"("project_id");
+
+-- CreateIndex
+CREATE INDEX "orders_project_id_idx" ON "public"."orders"("project_id");
+
+-- CreateIndex
+CREATE INDEX "project_notes_project_id_idx" ON "public"."project_notes"("project_id");
+
+-- CreateIndex
+CREATE INDEX "project_notes_author_id_idx" ON "public"."project_notes"("author_id");
+
+-- CreateIndex
+CREATE INDEX "project_notes_note_type_id_idx" ON "public"."project_notes"("note_type_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "note_categories_name_key" ON "public"."note_categories"("name");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "note_type_configs_name_key" ON "public"."note_type_configs"("name");
+
+-- CreateIndex
+CREATE INDEX "note_type_configs_category_id_idx" ON "public"."note_type_configs"("category_id");
+
 -- AddForeignKey
 ALTER TABLE "public"."role_user" ADD CONSTRAINT "role_user_role_id_fkey" FOREIGN KEY ("role_id") REFERENCES "public"."roles"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
@@ -392,6 +577,15 @@ ALTER TABLE "public"."application_product" ADD CONSTRAINT "application_product_p
 
 -- AddForeignKey
 ALTER TABLE "public"."application_product" ADD CONSTRAINT "application_product_product_use_id_fkey" FOREIGN KEY ("product_use_id") REFERENCES "public"."product_uses"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "public"."projects" ADD CONSTRAINT "projects_builder_id_fkey" FOREIGN KEY ("builder_id") REFERENCES "public"."builders"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "public"."projects" ADD CONSTRAINT "projects_coordinator_id_fkey" FOREIGN KEY ("coordinator_id") REFERENCES "public"."users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "public"."projects" ADD CONSTRAINT "projects_field_manager_id_fkey" FOREIGN KEY ("field_manager_id") REFERENCES "public"."users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "public"."projects" ADD CONSTRAINT "projects_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
@@ -458,3 +652,30 @@ ALTER TABLE "public"."elevation_progress_reviews" ADD CONSTRAINT "elevation_prog
 
 -- AddForeignKey
 ALTER TABLE "public"."elevation_progress_reviews" ADD CONSTRAINT "elevation_progress_reviews_elevation_id_fkey" FOREIGN KEY ("elevation_id") REFERENCES "public"."elevations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "public"."project_files" ADD CONSTRAINT "project_files_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "public"."project_files" ADD CONSTRAINT "project_files_uploaded_by_fkey" FOREIGN KEY ("uploaded_by") REFERENCES "public"."users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "public"."equipment_assignments" ADD CONSTRAINT "equipment_assignments_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "public"."equipment_assignments" ADD CONSTRAINT "equipment_assignments_equipment_id_fkey" FOREIGN KEY ("equipment_id") REFERENCES "public"."equipment"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "public"."orders" ADD CONSTRAINT "orders_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "public"."project_notes" ADD CONSTRAINT "project_notes_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "public"."project_notes" ADD CONSTRAINT "project_notes_author_id_fkey" FOREIGN KEY ("author_id") REFERENCES "public"."users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "public"."project_notes" ADD CONSTRAINT "project_notes_note_type_id_fkey" FOREIGN KEY ("note_type_id") REFERENCES "public"."note_type_configs"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "public"."note_type_configs" ADD CONSTRAINT "note_type_configs_category_id_fkey" FOREIGN KEY ("category_id") REFERENCES "public"."note_categories"("id") ON DELETE SET NULL ON UPDATE CASCADE;
