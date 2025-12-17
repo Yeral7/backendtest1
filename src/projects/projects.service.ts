@@ -422,10 +422,6 @@ export class ProjectsService {
     clientName?: string
     notes?: string
   }) {
-    if (!user.roles.includes('coordinator') && !user.roles.includes('admin')) {
-      throw new ForbiddenException('Only coordinators and admins can create projects')
-    }
-
     if (data.lifecycleStage === 'ESTIMATION') {
       throw new ForbiddenException('ESTIMATION stage not allowed for coordinator project creation')
     }

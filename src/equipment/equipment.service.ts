@@ -34,10 +34,6 @@ export class EquipmentService {
   constructor(private readonly prisma: PrismaService) {}
 
   async createEquipment(user: AuthUser, dto: { name: string; type: EquipmentType; serialCode?: string; status?: EquipmentStatus }) {
-    if (!user.roles.includes('coordinator') && !user.roles.includes('admin')) {
-      throw new ForbiddenException('Only coordinators and admins can create equipment')
-    }
-
     const equipment = await this.prisma.equipment.create({
       data: {
         name: dto.name,
